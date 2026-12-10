@@ -5,46 +5,64 @@ import { JSDOM } from 'jsdom';
 let mod;
 before(async () => {
   const dom = new JSDOM('<!doctype html><body></body>', { url: 'http://ha.local/' });
-  for (const k of ['window', 'document', 'HTMLElement', 'customElements', 'CustomEvent', 'history']) globalThis[k] = dom.window[k];
+  for (const k of ['window', 'document', 'HTMLElement', 'customElements', 'CustomEvent', 'history', 'localStorage']) globalThis[k] = dom.window[k];
   mod = await import('../dist/ha-start2-card.js');
 });
 
 const CONFIG = {
   persons: [{ entity: 'person.anna', key: 'A' }, { entity: 'person.ben', key: 'B' }],
+  home_status: [{ entity: 'binary_sensor.window', name: 'Küchenfenster' }, { entity: 'binary_sensor.door', name: 'Haustür' }],
   camera: 'camera.front_door', door_button: 'button.door_open', night_button: 'button.door_light',
   covers: [{ entity: 'cover.ground_floor', name: 'Erdgeschoss' }, { entity: 'cover.missing', name: 'Terrasse' }],
   batteries: [{ entity: 'sensor.phone_a_battery', name: 'Handy A' }, { entity: 'sensor.phone_b_battery', name: 'Handy B' }],
-  calendars: [{ entity: 'calendar.family', key: 'F', name: 'Familie' }, { entity: 'calendar.missing', key: 'X' }],
+  calendars: [{ entity: 'calendar.family', key: 'F', name: 'Familie', color: '#B8C2CC' }, { entity: 'calendar.missing', key: 'X' }],
   shopping: 'todo.shopping',
+  energy: { solar: 'sensor.solar', battery: 'sensor.storage' },
+  info: [{ entity: 'sensor.bus', name: 'Bus' }],
+  route: {
+    variants: [
+      { name: 'Home-Office', stops: [{ name: 'Start' }, { name: 'Schule', travel: 'sensor.leg_school', usual: 10, arrive_by: '07:50' }, { name: 'Kita', travel: 12 }] },
+      { name: 'Büro', stops: [{ name: 'Start' }, { name: 'Büro', travel: 'sensor.leg_missing' }] },
+    ],
+  },
 };
 
 const st = (state, attributes = {}) => ({ state, attributes, last_changed: new Date().toISOString() });
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 function fakeHass(calls) {
-  const today = new Date(); const y = today.getFullYear(); const m = String(today.getMonth() + 1).padStart(2, '0'); const d = String(today.getDate()).padStart(2, '0');
+  const today = new Date(); const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
   return {
     themes: { darkMode: false },
     states: {
-      'weather.forecast_home': st('cloudy', { temperature: 6.4 }),
+      'weather.forecast_home': st('cloudy', { temperature: 6.4, wind_speed: 14, humidity: 88 }),
       'person.anna': st('home', { friendly_name: 'Anna' }),
       'person.ben': st('not_home', { friendly_name: 'Ben' }),
+      'binary_sensor.window': st('on'), 'binary_sensor.door': st('off'),
       'camera.front_door': st('idle', { access_token: 'tok' }),
       'cover.ground_floor': st('open', { current_position: 100 }),
-      'sensor.phone_a_battery': st('82'),
-      'sensor.phone_b_battery': st('18'),
-      'calendar.family': st('off'),
-      'todo.shopping': st('2'),
+      'sensor.phone_a_battery': st('82'), 'sensor.phone_b_battery': st('18'),
+      'calendar.family': st('off'), 'todo.shopping': st('2'),
+      'sensor.solar': st('1.25', { unit_of_measurement: 'kW' }), 'sensor.storage': st('46', { unit_of_measurement: '%' }),
+      'sensor.bus': st('unavailable'), 'sensor.leg_school': st('14', { unit_of_measurement: 'min' }),
     },
     callApi: async (method, path) => {
       calls.push(['api', path]);
       return [
-        { summary: 'Turnen <b>', start: { dateTime: `${y}-${m}-${d}T16:30:00` }, end: { dateTime: `${y}-${m}-${d}T17:30:00` }, location: 'Sporthalle' },
-        { summary: 'Gelbe Tonne', start: { date: `${y}-${m}-${d}` }, end: { date: `${y}-${m}-${String(Number(d)).padStart(2, '0')}` } },
+        { summary: 'Turnen <b>', start: { dateTime: `${iso(today)}T16:30:00` }, end: { dateTime: `${iso(today)}T17:30:00` } },
+        { summary: 'Gelbe Tonne', start: { date: iso(today) }, end: { date: iso(tomorrow) } },
+        { summary: 'Schwimmen', start: { dateTime: `${iso(tomorrow)}T08:00:00` }, end: { dateTime: `${iso(tomorrow)}T09:00:00` }, location: 'Bad' },
       ];
     },
     callWS: async (msg) => { calls.push(['ws', msg.type]); return { items: [{ summary: 'Milch', status: 'needs_action' }, { summary: 'Alt', status: 'completed' }] }; },
     callService: (domain, service, data) => calls.push(['service', domain, service, data.entity_id]),
-    connection: { subscribeMessage: (cb) => { cb({ forecast: [{ datetime: new Date().toISOString(), temperature: 7, templow: 3, condition: 'rainy' }, { datetime: new Date(Date.now() + 864e5).toISOString(), temperature: 5, templow: 1, condition: 'cloudy' }] }); return Promise.resolve(() => {}); } },
+    connection: {
+      subscribeMessage: (cb, msg) => {
+        const day = (n, t, lo) => ({ datetime: new Date(Date.now() + n * 864e5).toISOString(), temperature: t, templow: lo, condition: 'rainy' });
+        cb({ forecast: msg.forecast_type === 'daily' ? [day(0, 7, 3), day(1, 5, 1), day(2, 4, -1)] : [{ datetime: new Date().toISOString(), temperature: 6, precipitation_probability: 70 }] });
+        return Promise.resolve(() => {});
+      },
+    },
   };
 }
 
@@ -64,24 +82,70 @@ test('eventsForDay: ganztägig zuerst, Ende exklusiv', () => {
   assert.deepEqual(mod.eventsForDay(evs, new Date(2026, 11, 11)).map((e) => e.title), []);
 });
 
-test('Karte rendert, lädt Daten und bedient Tür und Rollladen', async () => {
+test('laneBlock: Lage im Tagesband, außerhalb abgeschnitten', () => {
+  const day = new Date(2026, 11, 10);
+  const ev = (a, b) => ({ start: new Date(2026, 11, 10, ...a), end: new Date(2026, 11, 10, ...b) });
+  assert.deepEqual(mod.laneBlock(ev([8, 0], [12, 0]), day, 6, 22), { left: 0.125, width: 0.25 });
+  assert.deepEqual(mod.laneBlock(ev([5, 0], [7, 0]), day, 6, 22), { left: 0, width: 0.0625 });
+  assert.equal(mod.laneBlock(ev([4, 0], [5, 0]), day, 6, 22), null);
+  assert.equal(mod.laneBlock(ev([22, 30], [23, 0]), day, 6, 22), null);
+});
+
+test('computeRoute: Abfahrt aus Termin, Verzögerung, zu spät, morgen', () => {
+  const stops = [{ name: 'Start' }, { name: 'Schule', minutes: 14, usual: 10, arrive_by: '07:50', stay: 3 }, { name: 'Kita', minutes: 12 }];
+  const at = (h, m) => new Date(2026, 11, 10, h, m);
+  const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+  let r = mod.computeRoute(stops, at(7, 0), 5);
+  assert.equal(hm(r.depart), '07:31'); // 07:50 − 14 min − 5 min Puffer
+  assert.equal(r.late, false);
+  assert.deepEqual(r.stops.map((s) => hm(s.eta)), ['07:31', '07:45', '08:00']); // 3 min Aufenthalt an der Schule
+  assert.equal(r.total, 29);
+  assert.equal(r.delay, 4);
+
+  r = mod.computeRoute(stops, at(7, 40), 5);
+  assert.equal(r.late, true);
+  assert.equal(hm(r.stops[1].eta), '07:54');
+
+  r = mod.computeRoute(stops, at(9, 0), 5);
+  assert.equal(r.late, false);
+  assert.equal(hm(r.depart), '07:31');
+  assert.equal(r.depart.getDate(), 11);
+
+  r = mod.computeRoute([{ name: 'A' }, { name: 'B', minutes: null, arrive_by: '07:50' }], at(7, 0));
+  assert.equal(r.complete, false);
+  assert.equal(r.stops[1].eta, null);
+});
+
+test('Karte rendert alle Blöcke, lädt Daten und lässt sich bedienen', async () => {
   const calls = [];
   const el = document.createElement('ha-start2-card');
   el.setConfig(CONFIG);
   document.body.appendChild(el);
   el.hass = fakeHass(calls);
   await new Promise((r) => setTimeout(r, 20));
-  const root = el.shadowRoot;
+  const root = el.shadowRoot; const text = (id) => root.getElementById(id).textContent;
   assert.equal(el.getAttribute('data-theme'), 'light');
-  assert.match(root.getElementById('header').textContent, /Anna/);
-  assert.match(root.getElementById('header').textContent, /Unterwegs/);
-  assert.match(root.getElementById('calendar').textContent, /Turnen <b>/); // als Text, nicht als HTML
-  assert.equal(root.getElementById('calendar').querySelector('b b'), null);
-  assert.match(root.getElementById('calendar').textContent, /Nicht geladen/); // fehlende Kalender werden genannt
-  assert.match(root.getElementById('shopping').textContent, /Milch/);
-  assert.doesNotMatch(root.getElementById('shopping').textContent, /Alt/);
-  assert.match(root.getElementById('covers').textContent, /nicht gefunden/); // Terrasse fehlt im Fake
+  assert.match(text('header'), /Anna/); assert.match(text('header'), /Unterwegs/);
+  assert.match(text('header'), /1 offen/); assert.match(text('header'), /Küchenfenster/);
+  assert.match(text('day'), /Gelbe Tonne/); // ganztägig als Hinweis
+  assert.match(text('day'), /Nicht geladen: calendar\.missing/);
+  assert.match(text('tomorrow'), /Schwimmen/); assert.match(text('tomorrow'), /Bad/);
+  assert.doesNotMatch(text('tomorrow'), /Turnen/);
+  assert.match(text('shopping'), /Milch/); assert.doesNotMatch(text('shopping'), /Alt/);
+  assert.match(text('covers'), /nicht gefunden/);
+  assert.match(text('weather'), /70 %/); assert.match(text('weather'), /Regen/);
+  assert.match(text('energy'), /1,25 kW/); assert.match(text('energy'), /46 %/);
+  assert.match(text('info'), /Bus/);
+  assert.equal(root.querySelector('#day b b'), null); // Titel als Text, nicht als HTML
   assert.match(root.getElementById('cam').src, /camera_proxy_stream\/camera\.front_door\?token=tok/);
+
+  // Pendelroute: Sensorwert, Verzögerung und Umschalten
+  assert.match(text('route'), /14 min · \+4/);
+  assert.match(text('route'), /26 min gesamt/);
+  root.querySelector('[data-action="variant"][data-i="1"]').click();
+  assert.match(text('route'), /Fahrzeit fehlt/);
+  assert.match(text('route'), /keine Daten/);
 
   const door = () => root.querySelector('[data-action="door"]');
   door().click();
@@ -89,27 +153,27 @@ test('Karte rendert, lädt Daten und bedient Tür und Rollladen', async () => {
   assert.match(door().textContent, /Nochmal/);
   door().click();
   assert.deepEqual(calls.filter((c) => c[0] === 'service')[0], ['service', 'button', 'press', 'button.door_open']);
-
   root.querySelector('[data-action="cover"][data-dir="close"]').click();
   assert.deepEqual(calls.filter((c) => c[0] === 'service')[1], ['service', 'cover', 'close_cover', 'cover.ground_floor']);
 
-  // Neue Konfiguration darf Klicks nicht verdoppeln.
+  // Neue Konfiguration darf Klicks nicht verdoppeln; die gewählte Variante bleibt gemerkt.
   el.setConfig({ ...CONFIG, theme: 'dark' });
   assert.equal(el.getAttribute('data-theme'), 'dark');
-  const before = calls.length;
+  assert.match(text('route'), /Fahrzeit fehlt/);
+  const n = calls.length;
   root.querySelector('[data-action="night"]').click();
-  assert.equal(calls.length - before, 1);
+  assert.equal(calls.length - n, 1);
   el.remove();
 });
 
-test('Leere Konfiguration rendert ohne Fehler', async () => {
+test('Leere Konfiguration rendert ohne Fehler; fehlerhafte Route wird abgelehnt', async () => {
   const el = document.createElement('ha-start2-card');
   el.setConfig({});
   document.body.appendChild(el);
   el.hass = fakeHass([]);
   await new Promise((r) => setTimeout(r, 20));
-  assert.match(el.shadowRoot.getElementById('calendar').textContent, /Keine Kalender eingetragen/);
-  assert.equal(el.shadowRoot.getElementById('cam'), null);
-  assert.equal(el.shadowRoot.getElementById('shopping'), null);
+  assert.match(el.shadowRoot.getElementById('day').textContent, /Keine Kalender eingetragen/);
+  for (const id of ['cam', 'shopping', 'route', 'energy', 'tomorrow']) assert.equal(el.shadowRoot.getElementById(id), null);
+  assert.throws(() => el.setConfig({ route: { variants: [{ stops: [{ name: 'A' }] }] } }), /mindestens zwei Halte/);
   el.remove();
 });
