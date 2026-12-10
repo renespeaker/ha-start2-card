@@ -1,8 +1,8 @@
 # ha-start2-card
 
-Eine Home-Assistant-Dashboard-Karte, die ein Wandpanel mit der Startseite füllt: Uhr und Wetter, Tagesverlauf aller Familienmitglieder, Pendelroute mit Abfahrtszeit, Haustür-Kamera mit Türöffner, Rollläden, Ladestände, Wetter, Müllabfuhr, Energie, Heizung, Meldungen ums Haus, Termine von morgen und die Einkaufsliste.
+Eine Home-Assistant-Dashboard-Karte, die ein Wandpanel mit der Startseite füllt: Uhr, Wetter und die nächste Müllabfuhr im Kopf, Tagesverlauf aller Familienmitglieder, Pendelroute mit Abfahrtszeit, Wetter, Haustür-Kamera mit Türöffner, Rollläden, Ladestände, Meldungen ums Haus, Termine von morgen und die Einkaufsliste.
 
-Stand 0.2.0. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.3.0. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 ## Passt immer auf den Bildschirm
 
@@ -36,7 +36,7 @@ Die Entitätsnamen sind Platzhalter. Jeder Block erscheint erst, wenn seine Enti
 - **Tür öffnen** braucht zwei Tipper innerhalb von vier Sekunden, damit die Tür nicht versehentlich aufgeht.
 - Die Pfeile neben den Rollläden fahren hoch und runter.
 - Die Tasten über der Pendelroute schalten zwischen den Varianten um; die Wahl bleibt am Gerät gespeichert.
-- „Ganze Liste öffnen“ und „Lagebild öffnen“ springen zu den eingestellten Seiten.
+- „Ganze Liste öffnen“ springt zur eingestellten Seite der Einkaufsliste.
 
 ## Einstellungen
 
@@ -52,20 +52,23 @@ Alle Angaben sind freiwillig.
 | `camera`, `camera_name` | Kamera und ihr Name | leer, Haustür |
 | `door_button`, `night_button` | Tasten für Türöffner und Nachtsicht | leer |
 | `covers`, `cover_note` | Liste aus `entity`, `name`; freier Hinweistext darunter | leer |
-| `batteries` | Liste aus `entity`, `name`, `key`, `color` | leer |
+| `batteries` | Liste aus `entity`, `name`, `key`, `color`; für Handys ebenso wie für den Hausspeicher | leer |
 | `calendars` | Liste aus `entity`, `key`, `color`, `name` | leer |
 | `lanes` | Zeilen im Tagesverlauf: Liste aus `key`, `name`, `color`. Ein Termin landet in der Zeile mit dem `key` seines Kalenders | je Kalender mit `name` eine Zeile |
 | `day_start`, `day_end` | Stunden, die der Tagesverlauf zeigt | `6`, `22` |
 | `route` | Pendelroute, siehe unten | leer |
 | `shopping`, `shopping_path`, `shopping_max` | To-do-Liste, Sprungziel, angezeigte Einträge | leer, `/todo`, `8` |
-| `waste` | Liste aus `entity`, `name`, `color`; zeigt den Zustand je Sensor | leer |
-| `energy` | Sensoren für `solar`, `house`, `battery`, `grid`, `yield`, `autarky` | leer |
-| `heating` | Liste aus `entity`, `name` | leer |
+| `waste_calendar` | Kalender der Müllabfuhr; die Karte liest daraus die nächsten Abholungen | leer |
+| `waste` | Liste aus `entity`, `name`; Sensoren je Tonne, wenn es keinen Kalender gibt | leer |
 | `events` | Liste aus `entity`, `name`; zeigt, wann sich die Entität zuletzt geändert hat | leer |
-| `info`, `info_title` | Liste aus `entity`, `name` und ihre Überschrift | leer, Verkehr |
-| `traffic_path` | Sprungziel „Lagebild öffnen“ | leer |
 
 Ganztägige Termine von heute stehen als Hinweis neben der Überschrift des Tagesverlaufs. Termine aus Kalendern, deren `key` zu keiner Zeile gehört, erscheinen nur in der Liste „Morgen“.
+
+## Müllabfuhr im Kopf
+
+Die nächste Abholung steht oben neben dem Wetter. Am Tag vor der Abholung ist das Feld gelb und zeigt „heute Abend rausstellen“, am Abholtag ist es rot. Fallen mehrere Tonnen auf denselben Tag, stehen sie zusammen.
+
+Am einfachsten ist `waste_calendar`: Die Integration „Waste Collection Schedule“ legt je Quelle einen Kalender an, dessen Einträge die Tonnen sind. Ohne Kalender gehen Sensoren unter `waste`; die Karte erkennt die Tage aus dem Attribut `daysTo`, einer Zahl, einem Datum oder Text wie „morgen“ und „in 5 Tagen“.
 
 ## Pendelroute
 
@@ -111,8 +114,7 @@ Ist die Abfahrtszeit vorbei, zeigt die Karte „Jetzt losfahren“ und rechnet a
 
 - Das Kamerabild kommt als MJPEG-Stream von Home Assistant (`camera_proxy_stream`), nicht über WebRTC. Es kann dadurch etwas träger sein.
 - Überschneiden sich zwei Termine in derselben Zeile des Tagesverlaufs, liegen sie übereinander.
-- Die Karte legt keine Sensoren an. Für Pendelroute, Müllabfuhr, Energie und Heizung müssen passende Sensoren vorhanden sein.
-- Einen Verlauf des Solarertrags über den Tag zeigt die Karte noch nicht.
+- Die Karte legt keine Sensoren an. Für die Fahrzeiten der Pendelroute müssen passende Sensoren vorhanden sein oder feste Minuten eingetragen werden.
 
 ## Entwicklung
 

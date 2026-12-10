@@ -5,7 +5,7 @@
  * Die Karte ist auf 1280 × 1024 entworfen und wird als Ganzes auf die
  * tatsächlich verfügbare Fläche skaliert, damit nichts abgeschnitten wird.
  */
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -31,15 +31,11 @@ const DEFAULTS = {
   shopping: '',
   shopping_path: '/todo',
   shopping_max: 8,
-  waste: [], // [{ entity, name, color }]
-  energy: null, // { solar, house, battery, grid, yield, autarky }
-  heating: [], // [{ entity, name }]
+  waste_calendar: '', // Kalender der Müllabfuhr; daraus liest die Karte die nächsten Abholungen
+  waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
   events: [], // [{ entity, name }]
-  info: [], // [{ entity, name }]
-  info_title: 'Verkehr',
-  traffic_path: '',
 };
-const LISTS = ['persons', 'home_status', 'covers', 'batteries', 'calendars', 'waste', 'heating', 'events', 'info'];
+const LISTS = ['persons', 'home_status', 'covers', 'batteries', 'calendars', 'waste', 'events'];
 
 const CONDITIONS = {
   'clear-night': 'Klar', cloudy: 'Bedeckt', exceptional: 'Ausnahmewetter', fog: 'Nebel', hail: 'Hagel',
@@ -49,7 +45,6 @@ const CONDITIONS = {
 };
 const COVER_STATES = { open: 'Offen', closed: 'Geschlossen', opening: 'Öffnet', closing: 'Schließt' };
 const WEEKDAYS = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
-const ENERGY_LABELS = { solar: 'Solar', house: 'Hausverbrauch', battery: 'Speicher', grid: 'Netz', yield: 'Ertrag heute', autarky: 'Eigenversorgung' };
 const BAD_STATES = ['unavailable', 'unknown', ''];
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -100,6 +95,31 @@ function laneBlock(ev, day, startHour, endHour) {
   if (b <= 0 || a >= span || b <= a) return null;
   return { left: a / span, width: (b - a) / span };
 }
+
+/**
+ * Tage bis zur Abholung aus einem Müll-Sensor lesen: Attribut daysTo, eine Zahl, ein Datum
+ * oder Text wie „morgen“ / „in 5 Tagen“. null, wenn sich nichts erkennen lässt.
+ */
+function wasteDays(state, attributes, now) {
+  const today = startOfDay(now);
+  const diff = (d) => Math.round((startOfDay(d) - today) / 86400000);
+  const a = attributes && attributes.daysTo;
+  if (a != null && a !== '' && Number.isFinite(Number(a))) return Number(a);
+  const t = String(state ?? '').trim();
+  if (/^\d{1,3}$/.test(t)) return Number(t);
+  let m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return diff(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  m = t.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (m) return diff(new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+  if (/übermorgen/i.test(t)) return 2;
+  if (/heute|today/i.test(t)) return 0;
+  if (/morgen|tomorrow/i.test(t)) return 1;
+  m = t.match(/in\s+(\d{1,3})\s+(tag|day)/i);
+  if (m) return Number(m[1]);
+  return null;
+}
+
+const dayWord = (n) => (n === 0 ? 'heute' : n === 1 ? 'morgen' : n === 2 ? 'übermorgen' : `in ${n} Tagen`);
 
 /**
  * Pendelroute durchrechnen.
@@ -155,6 +175,9 @@ const STYLE = `
 header{display:flex;align-items:center;gap:16px;height:56px;flex:none;white-space:nowrap}
 .clock{font-size:52px;font-weight:700;letter-spacing:-2px;line-height:1;font-variant-numeric:tabular-nums}
 .pill{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--card);border-radius:10px}
+.pill.soon{background:var(--accent);color:var(--on-accent)}
+.pill.today{background:var(--bad);color:#fff}
+.pill.soon .mu,.pill.today .mu{color:inherit}
 .person{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;background:var(--card);border-radius:999px}
 .avatar{flex:none;width:30px;height:30px;border-radius:50%;color:#0F1418;font-weight:700;display:flex;align-items:center;justify-content:center;background-size:cover;background-position:center}
 .spacer{flex:1}
@@ -207,7 +230,6 @@ button:active{opacity:.7}
 .hours{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;height:92px}
 .hours div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px}
 .hours i{display:block;width:100%;border-radius:3px;background:var(--rain)}
-.sq10{flex:none;width:10px;height:10px;border-radius:2px}
 .count{padding:0 8px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-weight:700}
 .shop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
 a.more{display:flex;align-items:center;min-height:44px;font-weight:600;text-decoration:none;color:var(--link);cursor:pointer}
@@ -221,6 +243,7 @@ class HaStart2Card extends HTMLElement {
     super();
     this.attachShadow({ mode: 'open' });
     this._events = null; // null = noch nicht geladen
+    this._wasteCal = null;
     this._todo = null;
     this._daily = [];
     this._hourly = [];
@@ -281,9 +304,9 @@ class HaStart2Card extends HTMLElement {
     if (this._started) return;
     this._started = true;
     this._timers.push(setInterval(() => this._tick(), 10000));
-    this._timers.push(setInterval(() => this._loadCalendars(), 5 * 60000));
+    this._timers.push(setInterval(() => { this._loadCalendars(); this._loadWaste(); }, 5 * 60000));
     this._timers.push(setInterval(() => this._loadTodo(), 2 * 60000));
-    this._loadCalendars(); this._loadTodo(); this._subscribeForecast('daily'); this._subscribeForecast('hourly');
+    this._loadCalendars(); this._loadWaste(); this._loadTodo(); this._subscribeForecast('daily'); this._subscribeForecast('hourly');
     this._fit();
   }
 
@@ -298,6 +321,39 @@ class HaStart2Card extends HTMLElement {
   }
 
   // ---------- Daten ----------
+
+  async _loadWaste() {
+    const c = this._config; const hass = this._hass;
+    if (!hass || !c.waste_calendar) return;
+    if (!hass.states[c.waste_calendar]) { this._wasteCal = 'missing'; this._renderHeader(); return; }
+    const from = startOfDay(new Date()); const to = addDays(from, 35);
+    try {
+      const raw = await hass.callApi('GET', `calendars/${c.waste_calendar}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+      this._wasteCal = (raw || []).map((e) => parseEvent(e, {})).filter(Boolean);
+    } catch (err) { this._wasteCal = 'error'; }
+    this._renderHeader();
+  }
+
+  /** Nächste Abholungen, früheste zuerst: [{ name, days, text }]. */
+  _wasteItems() {
+    const c = this._config; const now = new Date(); const today = startOfDay(now);
+    const items = [];
+    if (Array.isArray(this._wasteCal)) {
+      const seen = new Set();
+      this._wasteCal.map((e) => ({ name: e.title, days: Math.round((startOfDay(e.start) - today) / 86400000) }))
+        .filter((e) => e.days >= 0).sort((a, b) => a.days - b.days)
+        .forEach((e) => { if (!seen.has(e.name)) { seen.add(e.name); items.push({ ...e, text: dayWord(e.days) }); } });
+    }
+    for (const w of c.waste) {
+      const s = this._state(w.entity);
+      const name = w.name || (s && s.attributes.friendly_name) || w.entity;
+      if (!s) { items.push({ name, days: null, text: 'nicht gefunden', missing: true }); continue; }
+      if (BAD_STATES.includes(s.state)) { items.push({ name, days: null, text: '–' }); continue; }
+      const days = wasteDays(s.state, s.attributes, now);
+      items.push({ name, days: days != null && days >= 0 ? days : null, text: days != null && days >= 0 ? dayWord(days) : s.state });
+    }
+    return items.sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999));
+  }
 
   async _loadCalendars() {
     const c = this._config; const hass = this._hass;
@@ -347,14 +403,15 @@ class HaStart2Card extends HTMLElement {
     const sec = (id, on, cls = '') => (on ? `<section class="card ${cls}" id="${id}"></section>` : '');
     const doorRow = c.door_button || c.night_button ? '<div class="two" id="door"></div>' : '';
     const cols = [
+      // Reihenfolge der Spalten: Wetter links, Haustür und Rollläden daneben.
+      [sec('weather', !!c.weather)],
       [
         c.camera ? `<section class="card grow"><div class="cam"><div class="live"><i></i>Live</div><span id="camhint">${esc(c.camera_name)}</span><img id="cam" alt="Kamera ${esc(c.camera_name)}" hidden></div>${doorRow}</section>`
           : (doorRow ? `<section class="card">${doorRow}</section>` : ''),
         sec('covers', c.covers.length), sec('batteries', c.batteries.length),
       ],
-      [sec('weather', !!c.weather), sec('waste', c.waste.length)],
-      [sec('energy', !!c.energy), sec('heating', c.heating.length), sec('events', c.events.length, 'grow')],
-      [sec('tomorrow', c.calendars.length), sec('shopping', !!c.shopping), sec('info', c.info.length || !!c.traffic_path)],
+      [sec('events', c.events.length, 'grow')],
+      [sec('tomorrow', c.calendars.length), sec('shopping', !!c.shopping)],
     ].map((col) => col.join('')).filter(Boolean);
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>
 <div class="stage">
@@ -378,8 +435,7 @@ class HaStart2Card extends HTMLElement {
     this.setAttribute('data-theme', dark ? 'dark' : 'light');
     if (!this._built) { this._build(); this._renderDay(); this._renderShopping(); }
     this._renderHeader(); this._renderRoute(); this._renderCamera(); this._renderDoor(); this._renderCovers();
-    this._renderBatteries(); this._renderWeather(); this._renderEnergy(); this._renderEvents();
-    this._renderList('waste', 'Müllabfuhr'); this._renderList('heating', 'Heizung'); this._renderList('info', c.info_title, 'traffic_path', 'Lagebild öffnen');
+    this._renderBatteries(); this._renderWeather(); this._renderEvents();
     const todoState = c.shopping && hass.states[c.shopping] ? hass.states[c.shopping].state : '';
     if (this._started && todoState !== this._todoState) { this._todoState = todoState; this._loadTodo(); }
   }
@@ -402,15 +458,6 @@ class HaStart2Card extends HTMLElement {
     if (!s || BAD_STATES.includes(s.state)) return null;
     const v = Number(s.state);
     return Number.isFinite(v) ? v : null;
-  }
-
-  _value(entity) {
-    const s = this._state(entity);
-    if (!s) return '<span class="hint">nicht gefunden</span>';
-    if (BAD_STATES.includes(s.state)) return '<span class="mu">–</span>';
-    const unit = s.attributes.unit_of_measurement ? ` ${s.attributes.unit_of_measurement}` : '';
-    const n = Number(s.state);
-    return esc((Number.isFinite(n) && s.state.trim() !== '' ? de(n) : s.state) + unit);
   }
 
   _renderHeader() {
@@ -439,6 +486,25 @@ class HaStart2Card extends HTMLElement {
       const sub = open.length ? open.slice(0, 2).join(', ') + (open.length > 2 ? ` +${open.length - 2}` : '') : `${c.home_status.length - missing} Sensoren`;
       house = `<div class="pill"><span style="width:10px;height:10px;border-radius:50%;background:${color}"></span><span><b>${head}</b><br><span class="mu">${esc(sub)}${missing ? ` · <span class="hint">${missing} fehlen</span>` : ''}</span></span></div>`;
     }
+    let waste = '';
+    if (c.waste_calendar || c.waste.length) {
+      const items = this._wasteItems();
+      let cls = ''; let main; let sub = '';
+      if (this._wasteCal === 'missing' || this._wasteCal === 'error') {
+        main = `<b class="hint">${this._wasteCal === 'missing' ? 'Kalender nicht gefunden' : 'Kalender nicht lesbar'}</b>`;
+      } else if (!items.length) {
+        main = c.waste_calendar && this._wasteCal === null ? '<span class="mu">wird geladen …</span>' : '<b>keine Abholung in Sicht</b>';
+      } else {
+        const first = items[0];
+        const same = first.days == null ? [first] : items.filter((i) => i.days === first.days);
+        const rest = items.filter((i) => !same.includes(i))[0];
+        cls = first.days === 0 ? ' today' : first.days === 1 ? ' soon' : '';
+        main = `<b${first.missing ? ' class="hint"' : ''}>${esc(same.map((i) => i.name).join(' + '))} · ${esc(first.text)}</b>`;
+        if (first.days === 1) sub = ' · heute Abend rausstellen';
+        else if (rest) sub = ` · danach ${esc(rest.name)} ${esc(rest.text)}`;
+      }
+      waste = `<div class="pill${cls}"><span><span class="mu s">Müllabfuhr${sub}</span><br>${main}</span></div>`;
+    }
     const today = startOfDay(now);
     const persons = c.persons.map((p) => {
       const s = this._state(p.entity); if (!s) return '';
@@ -453,7 +519,7 @@ class HaStart2Card extends HTMLElement {
     }).join('');
     this._set('header', `<div class="clock">${hhmm(now)}</div>
 <div><div style="font-size:17px;font-weight:600">${esc(date)}</div><div class="mu">KW ${isoWeek(now)}${sunTxt}</div></div>
-${wx}${house}<div class="spacer"></div>${persons}`);
+${wx}${waste}${house}<div class="spacer"></div>${persons}`);
   }
 
   _lanes() {
@@ -590,7 +656,7 @@ ${lanes.length ? `<div class="axis">${axis}</div><div class="lanes">${rows}${now
       const color = v == null ? 'var(--line)' : v < 20 ? 'var(--bad)' : v < 50 ? 'var(--warn)' : 'var(--good)';
       const name = b.name || (s && s.attributes.friendly_name) || b.entity;
       return `<div class="row">${b.key ? `<span class="chip" style="background:${esc(b.color || '#B8C2CC')}">${esc(b.key)}</span>` : ''}
-<span class="cut" style="width:70px;flex:none">${esc(name)}</span>
+<span class="cut" style="width:88px;flex:none">${esc(name)}</span>
 <div class="meter"><i style="left:0;width:${v == null ? 0 : Math.max(0, Math.min(100, v))}%;background:${color}"></i></div>
 <span class="num" style="width:40px;text-align:right">${v == null ? '–' : `${Math.round(v)} %`}</span></div>`;
     }).join('');
@@ -623,16 +689,6 @@ ${tiles ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr)
 ${hours ? `<div class="hours">${hours}</div><div class="mu s">Balken: Regenwahrscheinlichkeit je Stunde</div>` : ''}${daily}`);
   }
 
-  _renderEnergy() {
-    const c = this._config; if (!c.energy) return;
-    const tiles = Object.keys(ENERGY_LABELS).filter((k) => c.energy[k]).map((k) => {
-      const v = this._number(c.energy[k]);
-      const bar = k === 'battery' && v != null ? `<div class="meter" style="height:5px;margin-top:3px"><i style="left:0;width:${Math.max(0, Math.min(100, v))}%;background:var(--good)"></i></div>` : '';
-      return `<div class="tile"><div class="mu s">${ENERGY_LABELS[k]}</div><div class="num cut" style="font-size:18px">${this._value(c.energy[k])}</div>${bar}</div>`;
-    }).join('');
-    this._set('energy', `<h2>Energie</h2><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">${tiles}</div>`);
-  }
-
   _renderShopping() {
     if (!this._built) return;
     const c = this._config; if (!c.shopping) return;
@@ -647,20 +703,6 @@ ${hours ? `<div class="hours">${hours}</div><div class="mu s">Balken: Regenwahrs
     const count = items && items.length ? `<span class="count">${items.length}</span>` : '';
     this._set('shopping', `<div class="sb"><h2>Bitte einkaufen</h2>${count}</div>${body}
 ${c.shopping_path ? '<a class="more" role="link" tabindex="0" data-action="nav" data-path="shopping_path">Ganze Liste öffnen</a>' : ''}`);
-  }
-
-  /** Einfache Liste: Name links, Zustand rechts; optional ein Sprungziel darunter. */
-  _renderList(id, title, pathKey, linkText) {
-    const c = this._config; const list = c[id];
-    if (!list.length && !(pathKey && c[pathKey])) return;
-    const rows = list.map((it) => {
-      const s = this._state(it.entity);
-      const name = it.name || (s && s.attributes.friendly_name) || it.entity;
-      const sq = it.color ? `<span class="sq10" style="background:${esc(it.color)}"></span>` : '';
-      return `<div class="row">${sq}<span class="cut" style="flex:1">${esc(name)}</span><span class="num" style="flex:none">${this._value(it.entity)}</span></div>`;
-    }).join('');
-    const link = pathKey && c[pathKey] ? `<a class="more" role="link" tabindex="0" data-action="nav" data-path="${pathKey}">${esc(linkText)}</a>` : '';
-    this._set(id, `<h2>${esc(title)}</h2>${rows}${link}`);
   }
 
   _renderEvents() {
@@ -711,8 +753,8 @@ ${c.shopping_path ? '<a class="more" role="link" tabindex="0" data-action="nav" 
 if (!customElements.get('ha-start2-card')) customElements.define('ha-start2-card', HaStart2Card);
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === 'ha-start2-card')) {
-  window.customCards.push({ type: 'ha-start2-card', name: 'Start 2 Card', description: 'Startseite fürs Wandpanel: Tagesverlauf, Pendelroute, Haustür, Rollläden, Wetter, Einkauf.' });
+  window.customCards.push({ type: 'ha-start2-card', name: 'Start 2 Card', description: 'Startseite fürs Wandpanel: Tagesverlauf, Pendelroute, Müllabfuhr, Haustür, Rollläden, Wetter, Einkauf.' });
 }
 console.info(`%c ha-start2-card %c ${VERSION} `, 'background:#F2B544;color:#0F1418;font-weight:700', 'background:#16202A;color:#fff');
 
-export { HaStart2Card, parseEvent, eventsForDay, laneBlock, computeRoute, isoWeek, VERSION };
+export { HaStart2Card, parseEvent, eventsForDay, laneBlock, computeRoute, wasteDays, isoWeek, VERSION };
