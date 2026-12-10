@@ -17,8 +17,8 @@ const CONFIG = {
   batteries: [{ entity: 'sensor.phone_a_battery', name: 'Handy A' }, { entity: 'sensor.phone_b_battery', name: 'Handy B' }],
   calendars: [{ entity: 'calendar.family', key: 'F', name: 'Familie', color: '#B8C2CC' }, { entity: 'calendar.missing', key: 'X' }],
   shopping: 'todo.shopping',
-  energy: { solar: 'sensor.solar', battery: 'sensor.storage' },
-  info: [{ entity: 'sensor.bus', name: 'Bus' }],
+  waste_calendar: 'calendar.waste',
+  waste: [{ entity: 'sensor.paper', name: 'Papier' }],
   route: {
     variants: [
       { name: 'Home-Office', stops: [{ name: 'Start' }, { name: 'Schule', travel: 'sensor.leg_school', usual: 10, arrive_by: '07:50' }, { name: 'Kita', travel: 12 }] },
@@ -43,11 +43,18 @@ function fakeHass(calls) {
       'cover.ground_floor': st('open', { current_position: 100 }),
       'sensor.phone_a_battery': st('82'), 'sensor.phone_b_battery': st('18'),
       'calendar.family': st('off'), 'todo.shopping': st('2'),
-      'sensor.solar': st('1.25', { unit_of_measurement: 'kW' }), 'sensor.storage': st('46', { unit_of_measurement: '%' }),
-      'sensor.bus': st('unavailable'), 'sensor.leg_school': st('14', { unit_of_measurement: 'min' }),
+      'calendar.waste': st('off'), 'sensor.paper': st('in 8 Tagen'),
+      'sensor.leg_school': st('14', { unit_of_measurement: 'min' }),
     },
     callApi: async (method, path) => {
       calls.push(['api', path]);
+      if (path.startsWith('calendars/calendar.waste')) {
+        const d5 = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 5); const d6 = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 6);
+        return [
+          { summary: 'Restmüll', start: { date: iso(d5) }, end: { date: iso(d6) } },
+          { summary: 'Gelbe Tonne', start: { date: iso(tomorrow) }, end: { date: iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 2)) } },
+        ];
+      }
       return [
         { summary: 'Turnen <b>', start: { dateTime: `${iso(today)}T16:30:00` }, end: { dateTime: `${iso(today)}T17:30:00` } },
         { summary: 'Gelbe Tonne', start: { date: iso(today) }, end: { date: iso(tomorrow) } },
@@ -117,6 +124,37 @@ test('computeRoute: Abfahrt aus Termin, Verzögerung, zu spät, morgen', () => {
   assert.equal(r.stops[1].eta, null);
 });
 
+test('wasteDays: Attribut, Zahl, Datum und Text', () => {
+  const now = new Date(2026, 11, 10, 22, 0);
+  assert.equal(mod.wasteDays('egal', { daysTo: 3 }, now), 3);
+  assert.equal(mod.wasteDays('0', {}, now), 0);
+  assert.equal(mod.wasteDays('2026-12-11', {}, now), 1);
+  assert.equal(mod.wasteDays('Restmüll am 15.12.2026', {}, now), 5);
+  assert.equal(mod.wasteDays('Gelbe Tonne morgen', {}, now), 1);
+  assert.equal(mod.wasteDays('übermorgen', {}, now), 2);
+  assert.equal(mod.wasteDays('heute', {}, now), 0);
+  assert.equal(mod.wasteDays('in 8 Tagen', {}, now), 8);
+  assert.equal(mod.wasteDays('Biotonne', {}, now), null);
+});
+
+test('Müllabfuhr im Kopf: heute rot, nur Sensoren, fehlender Kalender', async () => {
+  const make = async (config, states) => {
+    const el = document.createElement('ha-start2-card');
+    el.setConfig(config); document.body.appendChild(el);
+    const hass = fakeHass([]); Object.assign(hass.states, states); el.hass = hass;
+    await new Promise((r) => setTimeout(r, 20));
+    const header = el.shadowRoot.getElementById('header'); el.remove();
+    return header;
+  };
+  let h = await make({ waste: [{ entity: 'sensor.bio', name: 'Bio' }, { entity: 'sensor.rest', name: 'Restmüll' }] }, { 'sensor.bio': st('heute'), 'sensor.rest': st('heute') });
+  assert.match(h.textContent, /Bio \+ Restmüll · heute/);
+  assert.ok(h.querySelector('.pill.today'));
+  h = await make({ waste: [{ entity: 'sensor.gone', name: 'Bio' }] }, {});
+  assert.match(h.textContent, /Bio · nicht gefunden/);
+  h = await make({ waste_calendar: 'calendar.nope' }, {});
+  assert.match(h.textContent, /Kalender nicht gefunden/);
+});
+
 test('Karte rendert alle Blöcke, lädt Daten und lässt sich bedienen', async () => {
   const calls = [];
   const el = document.createElement('ha-start2-card');
@@ -135,8 +173,11 @@ test('Karte rendert alle Blöcke, lädt Daten und lässt sich bedienen', async (
   assert.match(text('shopping'), /Milch/); assert.doesNotMatch(text('shopping'), /Alt/);
   assert.match(text('covers'), /nicht gefunden/);
   assert.match(text('weather'), /70 %/); assert.match(text('weather'), /Regen/);
-  assert.match(text('energy'), /1,25 kW/); assert.match(text('energy'), /46 %/);
-  assert.match(text('info'), /Bus/);
+  // Müllabfuhr steht im Kopf: nächste Abholung hervorgehoben, danach die folgende
+  assert.match(text('header'), /Gelbe Tonne · morgen/);
+  assert.match(text('header'), /heute Abend rausstellen/);
+  assert.ok(root.querySelector('#header .pill.soon'));
+  for (const id of ['waste', 'energy', 'heating', 'info']) assert.equal(root.getElementById(id), null);
   assert.equal(root.querySelector('#day b b'), null); // Titel als Text, nicht als HTML
   assert.match(root.getElementById('cam').src, /camera_proxy_stream\/camera\.front_door\?token=tok/);
 
@@ -179,7 +220,8 @@ test('Leere Konfiguration rendert ohne Fehler; fehlerhafte Route wird abgelehnt'
   el.hass = fakeHass([]);
   await new Promise((r) => setTimeout(r, 20));
   assert.match(el.shadowRoot.getElementById('day').textContent, /Keine Kalender eingetragen/);
-  for (const id of ['cam', 'shopping', 'route', 'energy', 'tomorrow']) assert.equal(el.shadowRoot.getElementById(id), null);
+  for (const id of ['cam', 'shopping', 'route', 'tomorrow']) assert.equal(el.shadowRoot.getElementById(id), null);
+  assert.doesNotMatch(el.shadowRoot.getElementById('header').textContent, /Müllabfuhr/);
   assert.throws(() => el.setConfig({ route: { variants: [{ stops: [{ name: 'A' }] }] } }), /mindestens zwei Halte/);
   el.remove();
 });
