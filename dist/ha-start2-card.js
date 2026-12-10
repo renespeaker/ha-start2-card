@@ -5,7 +5,7 @@
  * Die Karte ist auf 1280 × 1024 entworfen und wird als Ganzes auf die
  * tatsächlich verfügbare Fläche skaliert, damit nichts abgeschnitten wird.
  */
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -347,12 +347,13 @@ class HaStart2Card extends HTMLElement {
     const sec = (id, on, cls = '') => (on ? `<section class="card ${cls}" id="${id}"></section>` : '');
     const doorRow = c.door_button || c.night_button ? '<div class="two" id="door"></div>' : '';
     const cols = [
+      // Reihenfolge der Spalten: Wetter links, Haustür und Rollläden daneben.
+      [sec('weather', !!c.weather), sec('waste', c.waste.length)],
       [
         c.camera ? `<section class="card grow"><div class="cam"><div class="live"><i></i>Live</div><span id="camhint">${esc(c.camera_name)}</span><img id="cam" alt="Kamera ${esc(c.camera_name)}" hidden></div>${doorRow}</section>`
           : (doorRow ? `<section class="card">${doorRow}</section>` : ''),
         sec('covers', c.covers.length), sec('batteries', c.batteries.length),
       ],
-      [sec('weather', !!c.weather), sec('waste', c.waste.length)],
       [sec('energy', !!c.energy), sec('heating', c.heating.length), sec('events', c.events.length, 'grow')],
       [sec('tomorrow', c.calendars.length), sec('shopping', !!c.shopping), sec('info', c.info.length || !!c.traffic_path)],
     ].map((col) => col.join('')).filter(Boolean);

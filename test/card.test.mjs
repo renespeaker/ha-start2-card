@@ -140,6 +140,12 @@ test('Karte rendert alle Blöcke, lädt Daten und lässt sich bedienen', async (
   assert.equal(root.querySelector('#day b b'), null); // Titel als Text, nicht als HTML
   assert.match(root.getElementById('cam').src, /camera_proxy_stream\/camera\.front_door\?token=tok/);
 
+  // Spaltenreihenfolge: Wetter links, Haustür und Rollläden in der zweiten Spalte
+  const colOf = (id) => [...root.querySelectorAll('.col')].findIndex((c) => c.querySelector('#' + id));
+  assert.equal(colOf('weather'), 0);
+  assert.equal(colOf('cam'), 1);
+  assert.equal(colOf('covers'), 1);
+
   // Pendelroute: Sensorwert, Verzögerung und Umschalten
   assert.match(text('route'), /14 min · \+4/);
   assert.match(text('route'), /26 min gesamt/);

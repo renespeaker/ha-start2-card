@@ -2,7 +2,7 @@
 
 Eine Home-Assistant-Dashboard-Karte, die ein Wandpanel mit der Startseite füllt: Uhr und Wetter, Tagesverlauf aller Familienmitglieder, Pendelroute mit Abfahrtszeit, Haustür-Kamera mit Türöffner, Rollläden, Ladestände, Wetter, Müllabfuhr, Energie, Heizung, Meldungen ums Haus, Termine von morgen und die Einkaufsliste.
 
-Stand 0.2.0. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.2.1. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 ## Passt immer auf den Bildschirm
 
