@@ -21,7 +21,7 @@ const CONFIG = {
   waste: [{ entity: 'sensor.paper', name: 'Papier' }],
   route: {
     variants: [
-      { name: 'Home-Office', stops: [{ name: 'Start' }, { name: 'Schule', travel: 'sensor.leg_school', usual: 10, arrive_by: '07:50' }, { name: 'Kita', travel: 12 }] },
+      { name: 'Home-Office', stops: [{ name: 'Start' }, { name: 'Sporthalle', travel: 'sensor.leg_school', usual: 10, arrive_by: '07:50' }, { name: 'Bäcker', travel: 12 }] },
       { name: 'Büro', stops: [{ name: 'Start' }, { name: 'Büro', travel: 'sensor.leg_missing' }] },
     ],
   },
@@ -99,14 +99,14 @@ test('laneBlock: Lage im Tagesband, außerhalb abgeschnitten', () => {
 });
 
 test('computeRoute: Abfahrt aus Termin, Verzögerung, zu spät, morgen', () => {
-  const stops = [{ name: 'Start' }, { name: 'Schule', minutes: 14, usual: 10, arrive_by: '07:50', stay: 3 }, { name: 'Kita', minutes: 12 }];
+  const stops = [{ name: 'Start' }, { name: 'Sporthalle', minutes: 14, usual: 10, arrive_by: '07:50', stay: 3 }, { name: 'Bäcker', minutes: 12 }];
   const at = (h, m) => new Date(2026, 11, 10, h, m);
   const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
   let r = mod.computeRoute(stops, at(7, 0), 5);
   assert.equal(hm(r.depart), '07:31'); // 07:50 − 14 min − 5 min Puffer
   assert.equal(r.late, false);
-  assert.deepEqual(r.stops.map((s) => hm(s.eta)), ['07:31', '07:45', '08:00']); // 3 min Aufenthalt an der Schule
+  assert.deepEqual(r.stops.map((s) => hm(s.eta)), ['07:31', '07:45', '08:00']); // 3 min Aufenthalt in der Sporthalle
   assert.equal(r.total, 29);
   assert.equal(r.delay, 4);
 

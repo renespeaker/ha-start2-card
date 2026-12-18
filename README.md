@@ -2,6 +2,12 @@
 
 Eine Home-Assistant-Dashboard-Karte, die ein Wandpanel mit der Startseite füllt: Uhr, Wetter und die nächste Müllabfuhr im Kopf, Tagesverlauf aller Familienmitglieder, Pendelroute mit Abfahrtszeit, Wetter, Haustür-Kamera mit Türöffner, Rollläden, Ladestände, Meldungen ums Haus, Termine von morgen und die Einkaufsliste.
 
+![Vorschau mit Beispieldaten, hell](docs/vorschau.png)
+
+![Vorschau mit Beispieldaten, dunkel](docs/vorschau-dunkel.png)
+
+*Vorschau mit ausgedachten Beispieldaten (Personen, Termine und Strecken erfunden, Kamerabild als Platzhalter).*
+
 Stand 0.3.0. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 ## Passt immer auf den Bildschirm
@@ -10,7 +16,7 @@ Die Karte ist auf 1280 × 1024 entworfen. Sie misst die Fläche, die sie tatsäc
 
 ## Einbinden
 
-1. HACS → Benutzerdefinierte Repositories → `https://github.com/renespeaker/ha-start2-card`, Typ „Dashboard“, dann „Start 2 Card“ installieren.
+1. HACS → Benutzerdefinierte Repositories → `https://github.com/renespeaker/ha-start2-card`, Typ „Dashboard“, dann „ha-start2-card“ installieren.
 2. Im Dashboard eine neue Ansicht vom Typ **Panel (1 Karte)** anlegen und diese Karte eintragen:
 
 ```yaml
@@ -18,14 +24,14 @@ type: custom:ha-start2-card
 camera: camera.haustuer
 door_button: button.tuer_oeffnen
 persons:
-  - entity: person.anna
+  - entity: person.alex
     key: A
     color: "#6CB6FF"
 calendars:
-  - entity: calendar.anna
+  - entity: calendar.alex
     key: A
     color: "#6CB6FF"
-    name: Anna
+    name: Alex
 shopping: todo.einkauf
 ```
 
@@ -81,14 +87,14 @@ route:
       stops:
         - name: Zuhause
           info: Start
-        - name: Schule
+        - name: Sporthalle
           info: bis 07:50
-          travel: sensor.fahrzeit_zuhause_schule
+          travel: sensor.fahrzeit_zuhause_sporthalle
           usual: 12
           arrive_by: "07:50"
           stay: 3
-        - name: Kita
-          travel: sensor.fahrzeit_schule_kita
+        - name: Bäcker
+          travel: sensor.fahrzeit_sporthalle_baecker
           usual: 15
           stay: 5
         - name: Zuhause
@@ -121,4 +127,5 @@ Ist die Abfahrtszeit vorbei, zeigt die Karte „Jetzt losfahren“ und rechnet a
 ```
 npm install
 npm test
+node test/preview.mjs   # Vorschaubilder in docs/ (braucht Playwright)
 ```
