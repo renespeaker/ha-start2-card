@@ -753,7 +753,7 @@ ${c.shopping_path ? '<a class="more" role="link" tabindex="0" data-action="nav" 
 if (!customElements.get('ha-start2-card')) customElements.define('ha-start2-card', HaStart2Card);
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === 'ha-start2-card')) {
-  window.customCards.push({ type: 'ha-start2-card', name: 'Start 2 Card', description: 'Startseite fürs Wandpanel: Tagesverlauf, Pendelroute, Müllabfuhr, Haustür, Rollläden, Wetter, Einkauf.' });
+  window.customCards.push({ type: 'ha-start2-card', name: 'ha-start2-card', description: 'Startseite fürs Wandpanel: Tagesverlauf, Pendelroute, Müllabfuhr, Haustür, Rollläden, Wetter, Einkauf.' });
 }
 console.info(`%c ha-start2-card %c ${VERSION} `, 'background:#F2B544;color:#0F1418;font-weight:700', 'background:#16202A;color:#fff');
 
