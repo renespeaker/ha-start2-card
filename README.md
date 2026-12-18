@@ -1,4 +1,4 @@
-# ha-start2-card
+# Startseite fÃ¼rs Wall Panel
 
 Eine Home-Assistant-Dashboard-Karte, die ein Wandpanel mit der Startseite füllt: Uhr, Wetter und die nächste Müllabfuhr im Kopf, Tagesverlauf aller Familienmitglieder, Pendelroute mit Abfahrtszeit, Wetter, Haustür-Kamera mit Türöffner, Rollläden, Ladestände, Meldungen ums Haus, Termine von morgen und die Einkaufsliste.
 
