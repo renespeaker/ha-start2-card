@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.2';
+const VERSION = '0.4.3';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -357,7 +357,7 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 .list .tm{width:46px;flex:none;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .list .ti{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list h2{margin-top:4px}
-#school{flex:none}
+#school{flex:1}
 .sch{display:flex;gap:16px;min-height:0}
 .les{width:420px;flex:none;display:flex;flex-direction:column}
 .lesson{display:flex;align-items:center;gap:10px;height:30px;border-bottom:1px solid var(--line);flex:none}
@@ -374,11 +374,10 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 .cal b{font-size:14px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .date .ti{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .date .su{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brow{flex:1;min-height:150px;display:flex;gap:12px}
 #kita{flex:1;gap:4px}
 #kita .tm{width:62px;font-size:13px}
-#batteries{width:250px;flex:none;gap:4px}
-.bats{display:grid;grid-template-rows:repeat(4,22px);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px 12px}
+#batteries{height:60px;flex:none;flex-direction:row;align-items:center;gap:18px}
+.bats{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:18px}
 .bat{display:flex;align-items:center;gap:8px;height:22px;min-width:0}
 .bat .n{font-size:13px;font-weight:600;width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 .meter{flex:1;height:6px;border-radius:3px;background:var(--inner);overflow:hidden}
@@ -538,7 +537,7 @@ class HaStart2Card extends HTMLElement {
     <div class="lcol"><section class="card" id="weather"></section><section class="card grow list" id="family"></section></div>
     <div class="rcol">
       <section class="card" id="school"></section>
-      <div class="brow"><section class="card list" id="kita"></section><section class="card" id="batteries"></section></div>
+      <section class="card" id="batteries"></section>
     </div>
   </div>
   <section class="card" id="week"></section>
@@ -558,7 +557,7 @@ class HaStart2Card extends HTMLElement {
   _renderAll() {
     if (!this._built) return;
     this._renderTop(); this._renderRoute(); this._renderWeather(); this._renderFamily();
-    this._renderSchool(); this._renderKita(); this._renderBatteries(); this._renderWeek();
+    this._renderSchool(); this._renderBatteries(); this._renderWeek();
   }
 
   _tick() { if (this._built) { this._renderTop(); this._renderRoute(); this._renderSchool(); } }
@@ -807,8 +806,10 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
   _renderSchool() {
     const c = this._config; if (!this._built) return;
     const s = c.school;
-    const title = `Schule${s && s.name ? ` · ${esc(s.name)}` : ''}`;
-    if (!s) { this._set('school', `<div class="hd"><h2>${title}</h2></div><div class="msg">Keine Schule eingetragen (school)</div>`); return; }
+    const k = c.kita && c.kita.calendar ? c.kita : null;
+    const title = [s ? `Schule${s.name ? ` · ${esc(s.name)}` : ''}` : '', k ? `KiTa${k.name ? ` · ${esc(k.name)}` : ''}` : ''].filter(Boolean).join(' und ');
+    if (!s && !k) { this._set('school', '<div class="hd"><h2>Schule und KiTa</h2></div><div class="msg">Keine Schule und keine KiTa eingetragen (school, kita)</div>'); return; }
+    if (!s) return this._renderKitaOnly(k, title);
     const now = new Date();
     const lessonsOk = s.lessons && Array.isArray(this._cal.lessons);
     const sd = lessonsOk ? schoolDay(this._cal.lessons, now) : null;
@@ -831,75 +832,85 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
       }).join('');
     }
     // Als Nächstes (rechts): morgen und die Schultermine in einer Liste
-    const days = Number(s.days) || 28; const max = Number(s.max) || 4;
+    const days = Number(s.days) || 28; const max = Number(s.max) || 7;
     const rows = [];
     const dp = this._calProblem('dates', 'Schultermine-Kalender');
     const tomorrowDay = addDays(now, 1);
     let dates = [];
     if (s.dates && Array.isArray(this._cal.dates)) {
       const until = addDays(startOfDay(now), days);
-      dates = this._cal.dates.filter((e) => e.end > now && e.start < until).sort((a, b) => a.start - b.start);
+      dates = this._cal.dates.filter((e) => e.end > now && e.start < until).map((e) => ({ ...e, src: 'Schule' }));
     }
+    const kp = k ? this._calProblem('kita', 'KiTa-Kalender') : '';
+    if (k && Array.isArray(this._cal.kita)) {
+      const until = addDays(startOfDay(now), Number(k.days) || 21);
+      dates = dates.concat(this._cal.kita.filter((e) => e.end > now && e.start < until).map((e) => ({ ...e, src: `KiTa${k.name ? ` ${k.name}` : ''}`, kita: true })));
+    }
+    dates.sort((a, b) => a.start - b.start);
     const row = (day, ti, sub, chip, cls = '') => `<div class="date"><div class="cal"><span>${WD[day.getDay()].toUpperCase()}</span><b>${day.getDate()}</b></div>
 <div style="flex:1;min-width:0"><div class="ti">${ti}</div>${sub ? `<div class="su">${esc(sub)}</div>` : ''}</div><span class="chip ${cls}">${chip}</span></div>`;
+    let tomorrowRow = '';
     if (lessonsOk) {
       const t = schoolDay(this._cal.lessons, tomorrowDay);
-      const special = dates.filter((e) => dayDiff(e.start, tomorrowDay) === 0);
+      const special = dates.filter((e) => !e.kita && dayDiff(e.start, tomorrowDay) === 0);
       const extra = special.length ? special[0] : null;
       if (extra) dates = dates.filter((e) => e !== extra);
       const ti = t ? `Schule ${hhmm(t.begin)} – ${hhmm(t.end)}` : 'keine Schule';
-      rows.push(row(tomorrowDay, esc(extra ? `${extra.title}` : ti), extra ? ti : '', 'morgen', 'warn'));
+      tomorrowRow = row(tomorrowDay, esc(extra ? `${extra.title}` : ti), extra ? ti : '', 'morgen', 'warn');
     }
-    if (dp) rows.push(`<div class="msg hint">${esc(dp)}</div>`);
+    if (dp) rows.push(`<div class="mu hint" style="padding:6px 0">${esc(dp)}</div>`);
+    if (kp) rows.push(`<div class="mu hint" style="padding:6px 0">${esc(kp)}</div>`);
     else if (s.dates && this._cal.dates === undefined) rows.push('<div class="msg">Termine werden geladen …</div>');
-    dates.slice(0, Math.max(0, max - (rows.length ? 1 : 0))).forEach((e) => {
+    const startTomorrow = startOfDay(tomorrowDay);
+    let placed = !tomorrowRow;
+    dates.slice(0, Math.max(0, max - (tomorrowRow ? 1 : 0))).forEach((e) => {
+      if (!placed && e.start >= startTomorrow) { rows.push(tomorrowRow); placed = true; }
       const d = Math.max(0, dayDiff(e.start, now));
       const lastDay = e.allDay ? addDays(e.end, -1) : e.end;
       const multi = dayDiff(lastDay, e.start) >= 1;
-      const sub = [e.allDay ? (multi ? `bis ${ddmm(lastDay)}` : 'ganztägig') : `${hhmm(e.start)}${e.end > e.start ? `–${hhmm(e.end)}` : ''}`, e.note].filter(Boolean).join(' · ');
-      rows.push(row(e.start, esc(e.title), sub, e.start <= now ? 'läuft' : untilWord(d), d <= 1 ? 'warn' : ''));
+      const today = d === 0 && e.kita && e.note;
+      const sub = [e.src, e.allDay ? (multi ? `bis ${ddmm(lastDay)}` : 'ganztägig') : `${hhmm(e.start)}${e.end > e.start ? `–${hhmm(e.end)}` : ''}`, today ? '' : e.note].filter(Boolean).join(' · ');
+      rows.push(row(e.start, esc(e.title), sub, today ? esc(e.note) : e.start <= now ? 'läuft' : untilWord(d), d <= 1 ? 'warn' : ''));
     });
-    if (s.dates && Array.isArray(this._cal.dates) && !dates.length && rows.length <= 1) rows.push('<div class="mu" style="padding:8px 0">Keine Schultermine in den nächsten Wochen</div>');
+    if (!placed) rows.push(tomorrowRow);
+    if (!dates.length && rows.length <= 1 && (Array.isArray(this._cal.dates) || Array.isArray(this._cal.kita))) rows.push('<div class="mu" style="padding:8px 0">Keine Termine in den nächsten Wochen</div>');
     this._set('school', `<div class="hd"><h2>${title}</h2><div class="row" style="gap:6px">${pills.join('')}</div></div>
-<div class="sch"><div class="les">${left}</div><div class="sep"></div><div class="dates">${rows.join('')}</div></div>`);
+<div class="sch"><div class="les">${left}</div><div class="sep"></div><div class="dates"><h2 style="margin-bottom:2px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Schule'}</h2>${rows.join('')}</div></div>`);
+  }
+
+  /** Nur KiTa eingetragen: Termine als Liste über die ganze Breite. */
+  _renderKitaOnly(k, title) {
+    const p = this._calProblem('kita', 'KiTa-Kalender');
+    if (p) { this._set('school', `<div class="hd"><h2>${title}</h2></div><div class="msg hint">${esc(p)}</div>`); return; }
+    if (this._cal.kita === undefined) { this._set('school', `<div class="hd"><h2>${title}</h2></div><div class="msg">Termine werden geladen …</div>`); return; }
+    const now = new Date(); const until = addDays(startOfDay(now), Number(k.days) || 21);
+    const list = this._cal.kita.filter((e) => e.end > now && e.start < until).sort((a, b) => a.start - b.start).slice(0, Number(k.max) || 6);
+    const rows = list.length ? list.map((e) => {
+      const d = Math.max(0, dayDiff(e.start, now));
+      const sub = e.allDay ? 'ganztägig' : `${hhmm(e.start)}${e.end > e.start ? `–${hhmm(e.end)}` : ''}`;
+      return `<div class="date"><div class="cal"><span>${WD[e.start.getDay()].toUpperCase()}</span><b>${e.start.getDate()}</b></div>
+<div style="flex:1;min-width:0"><div class="ti">${esc(e.title)}</div><div class="su">${esc(sub)}</div></div><span class="chip${d <= 1 ? ' warn' : ''}">${d === 0 && e.note ? esc(e.note) : untilWord(d)}</span></div>`;
+    }).join('') : '<div class="msg">Nichts Besonderes in den nächsten Wochen</div>';
+    this._set('school', `<div class="hd"><h2>${title}</h2></div><div class="dates">${rows}</div>`);
   }
 
   // ---------- KiTa ----------
-
-  _renderKita() {
-    const c = this._config; const k = c.kita;
-    const title = `KiTa${k && k.name ? ` · ${esc(k.name)}` : ''}`;
-    if (!k || !k.calendar) { this._set('kita', `<div class="hd"><h2>${title}</h2></div><div class="msg">Keine KiTa eingetragen (kita)</div>`); return; }
-    const p = this._calProblem('kita', 'KiTa-Kalender');
-    if (p) { this._set('kita', `<div class="hd"><h2>${title}</h2></div><div class="msg hint">${esc(p)}</div>`); return; }
-    if (this._cal.kita === undefined) { this._set('kita', `<div class="hd"><h2>${title}</h2></div><div class="msg">Termine werden geladen …</div>`); return; }
-    const now = new Date(); const until = addDays(startOfDay(now), Number(k.days) || 21);
-    const list = this._cal.kita.filter((e) => e.end > now && e.start < until).sort((a, b) => a.start - b.start).slice(0, Number(k.max) || 4);
-    const rows = list.length ? list.map((e) => {
-      const d = Math.max(0, dayDiff(e.start, now));
-      const when = d === 0 ? 'Heute' : d === 1 ? 'Morgen' : `${WD[e.start.getDay()]} ${e.start.getDate()}.`;
-      const what = e.allDay ? e.title : `${e.title}, ${hhmm(e.start)}`;
-      const chip = d === 0 ? `<span class="chip warn">${esc(e.note || (e.allDay ? 'heute' : `ab ${hhmm(e.start)}`))}</span>` : `<span class="chip${d === 1 ? ' warn' : ''}">${untilWord(d)}</span>`;
-      return `<div class="it"><span class="tm">${when}</span><span class="ti">${esc(what)}</span>${chip}</div>`;
-    }).join('') : '<div class="msg">Nichts Besonderes in den nächsten Wochen</div>';
-    this._set('kita', `<div class="hd"><h2>${title}</h2></div>${rows}`);
-  }
 
   // ---------- Ladestand ----------
 
   _renderBatteries() {
     const c = this._config;
-    if (!c.batteries.length) { this._set('batteries', '<div class="hd"><h2>Akkus</h2></div><div class="msg">Keine Geräte eingetragen (batteries)</div>'); return; }
+    if (!c.batteries.length) { this._set('batteries', '<h2>Akkus</h2><div class="msg">Keine Geräte eingetragen (batteries)</div>'); return; }
     const items = c.batteries.map((b) => {
       const s = this._state(b.entity); const v = this._number(b.entity);
       return { name: b.name || (s && s.attributes.friendly_name) || b.entity, v, st: batteryState(v), missing: !s };
     });
     const low = items.filter((i) => i.st === 'bad');
-    const chip = low.length ? `<span class="chip bad cut" style="max-width:150px">${esc(low.map((i) => i.name).join(', '))} laden</span>` : '';
+    const chip = low.length ? `<span class="chip bad cut" style="max-width:220px">${esc(low.map((i) => i.name).join(', '))} laden</span>` : '';
     const color = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)', none: 'var(--line)' };
     const rows = items.slice(0, 8).map((i) => `<div class="bat"><span class="n">${esc(i.name)}</span><div class="meter"><i style="width:${i.v == null ? 0 : Math.max(2, Math.min(100, i.v))}%;background:${color[i.st]}"></i></div>
 <span class="v"${i.st === 'bad' ? ' style="color:var(--bad-text)"' : ''}>${i.missing ? '<span class="hint" style="font-size:11px">fehlt</span>' : i.v == null ? '–' : `${Math.round(i.v)} %`}</span></div>`).join('');
-    this._set('batteries', `<div class="hd"><h2>Akkus</h2>${chip}</div><div class="bats">${rows}</div>`);
+    this._set('batteries', `<h2 style="flex:none">Akkus</h2><div class="bats">${rows}</div>${chip}`);
   }
 
   // ---------- Woche ----------

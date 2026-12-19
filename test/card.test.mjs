@@ -77,7 +77,7 @@ async function mount(config = CONFIG) {
 test('baut alle Bereiche in der Reihenfolge des Entwurfs', async () => {
   const { root, el } = await mount();
   const ids = [...root.querySelectorAll('section.card')].map((s) => s.id);
-  assert.deepEqual(ids, ['top', 'route', 'weather', 'family', 'school', 'kita', 'batteries', 'week']);
+  assert.deepEqual(ids, ['top', 'route', 'weather', 'family', 'school', 'batteries', 'week']);
   el.remove();
 });
 
@@ -131,10 +131,11 @@ test('Schule: Stundenplan, heute, morgen und Termine in einem Block', async () =
   el.remove();
 });
 
-test('KiTa, Familie und Ladestand', async () => {
+test('KiTa-Termine im Schulblock, Familie und Ladestand', async () => {
   const { text, el } = await mount();
-  assert.match(text('kita'), /Laternenfest, 17:00/);
-  assert.match(text('kita'), /in 2 Tagen/);
+  assert.match(text('school'), /Schule · Kind und KiTa · Klein/);
+  assert.match(text('school'), /Laternenfest\s*KiTa Klein · 17:00–18:00/);
+  assert.match(text('school'), /Als Nächstes · Schule und KiTa/);
   assert.match(text('family'), /Oma kommt/);
   assert.match(text('family'), /ganzt\.\s*Ausflug/);
   assert.match(text('family'), /Weg fehlt/);
@@ -156,8 +157,7 @@ test('Woche: sieben Tage, heute markiert, Schulzeiten', async () => {
 test('ohne Angaben: verständliche Hinweise statt Fehler', async () => {
   const { text, el } = await mount({});
   assert.match(text('route'), /Keine Pendelroute eingetragen/);
-  assert.match(text('school'), /Keine Schule eingetragen/);
-  assert.match(text('kita'), /Keine KiTa eingetragen/);
+    assert.match(text('school'), /Keine Schule und keine KiTa eingetragen/);
   assert.match(text('batteries'), /Keine Geräte eingetragen/);
   assert.match(text('top'), /Guten (Morgen|Tag|Abend)/);
   el.remove();
@@ -204,4 +204,11 @@ test('Hilfsfunktionen', () => {
   assert.equal(mod.weatherHeadline(now, hourly, 'cloudy'), 'Regen ab ca. 15 Uhr, bis dahin trocken');
   assert.equal(mod.needUmbrella(now, hourly), true);
   assert.equal(mod.wasteDays('morgen', {}, now), 1);
+});
+
+test('nur KiTa eingetragen: Termine über die ganze Breite', async () => {
+  const { text, el } = await mount({ kita: { name: 'Klein', calendar: 'calendar.kita' } });
+  assert.match(text('school'), /KiTa · Klein/);
+  assert.match(text('school'), /Laternenfest/);
+  el.remove();
 });
