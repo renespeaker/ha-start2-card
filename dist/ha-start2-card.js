@@ -360,8 +360,8 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .leg .who{font-size:12px;color:var(--muted)}
 .leg .min{font-size:34px;font-weight:800;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .leg .sub{font-size:13px;color:var(--muted)}
-.map{width:460px;flex:none;position:relative;border-radius:10px;overflow:hidden;background:var(--map)}
-.map iframe{position:absolute;left:0;top:0;width:154%;height:154%;border:0;transform:scale(.65);transform-origin:0 0;pointer-events:none}
+.map{width:230px;flex:none;position:relative;border-radius:10px;overflow:hidden;background:var(--map)}
+.map iframe{position:absolute;left:0;top:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
 .map .tag{position:absolute;padding:2px 8px;border-radius:999px;background:var(--card);font-size:11px;font-weight:700;color:var(--text)}
 .map .tag.src{right:8px;bottom:8px;font-weight:400;color:var(--muted)}
 button{font:inherit;cursor:pointer;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:10px}
