@@ -8,7 +8,7 @@ Eine Home-Assistant-Dashboard-Karte für den ersten Blick am Morgen. Oben steht,
 
 *Vorschau mit ausgedachten Beispieldaten. Personen, Termine und Strecken sind erfunden, die Verkehrskarte ist ein Platzhalter.*
 
-Stand 0.4.9. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.4.10. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 Gelesen wird von links nach rechts: Das Wetter steht links, daneben Schule und KiTa. Aufbau, Kopfkarte und Farben sind dieselben wie in den anderen Wall-Panel-Karten. Grün heißt frei oder voll geladen, Gelb heißt Achtung, Rot heißt Stau oder bald leer, Blau steht nur für Regen.
 
@@ -92,7 +92,7 @@ Alle Angaben sind freiwillig. Was fehlt, zeigt die Karte als kurzen Hinweis an d
 
 **Akkus.** Erscheinen nur, wenn ein Gerät unter 20 % ist oder keinen Wert liefert, und zeigen dann nur diese Geräte (`batteries_always: true` zeigt immer alle). Unter 50 % gelb, unter 20 % rot mit dem Hinweis „… laden“.
 
-**Einkauf.** Neben den Akkus stehen die offenen Einträge der Einkaufsliste, etwa aus der Bring!-Integration. `shopping: auto` (Standard) sucht die To-do-Liste selbst (Integration Bring! oder Name mit Einkauf, Bring oder Shopping), `shopping: todo.x` legt sie fest, `shopping: false` blendet die Kachel aus.
+**Einkauf.** Erscheint nur, wenn etwas auf der Einkaufsliste steht, etwa aus der Bring!-Integration, und zeigt dann die offenen Einträge. `shopping: auto` (Standard) sucht die To-do-Liste selbst (Integration Bring! oder Name mit Einkauf, Bring oder Shopping), `shopping: todo.x` legt sie fest, `shopping: false` schaltet sie ab. Sind Akkus und Einkauf beide ausgeblendet, bekommt der Schulblock den Platz.
 
 **Diese Woche.** Montag bis Sonntag mit den Schulzeiten aus dem Stundenplan, ganztägigen Schulterminen wie Ferien und dem ersten Termin aus Familie, KiTa oder Schule.
 

@@ -155,10 +155,10 @@ test('Woche: sieben Tage, heute markiert, Schulzeiten', async () => {
 });
 
 test('ohne Angaben: verständliche Hinweise statt Fehler', async () => {
-  const { text, el } = await mount({});
+  const { text, root, el } = await mount({});
   assert.match(text('route'), /Keine Pendelroute eingetragen/);
     assert.match(text('school'), /Keine Schule und keine KiTa eingetragen/);
-  assert.match(text('batteries'), /Keine Geräte eingetragen/);
+  assert.equal(root.querySelector('.brow').style.display, 'none');
   assert.match(text('top'), /Guten (Morgen|Tag|Abend)/);
   el.remove();
 });
@@ -279,5 +279,18 @@ test('Akkus: ausgeblendet, solange alle genug Ladung haben', async () => {
   el.hass = fakeHass([]);
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(el.shadowRoot.getElementById('batteries').style.display, 'none');
+  el.remove();
+});
+
+test('Einkauf: leere Liste wird ausgeblendet', async () => {
+  const el = document.createElement('ha-start2-card');
+  el.setConfig({});
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  hass.states['todo.einkauf'] = st('0', { friendly_name: 'Einkauf' });
+  hass.callWS = async () => ({ items: [] });
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(el.shadowRoot.getElementById('shopping').style.display, 'none');
   el.remove();
 });

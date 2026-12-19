@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.9';
+const VERSION = '0.4.10';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -956,7 +956,7 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
 
   _renderBatteries() {
     const c = this._config;
-    if (!c.batteries.length) { this._set('batteries', '<div class="hd" style="min-height:22px"><h2>Akkus</h2></div><div class="msg">Keine Geräte eingetragen (batteries)</div>'); return; }
+    if (!c.batteries.length) { const b = this.shadowRoot.getElementById('batteries'); if (b) b.style.display = 'none'; this._fitBottom(); return; }
     const items = c.batteries.map((b) => {
       const s = this._state(b.entity); const v = this._number(b.entity);
       return { name: b.name || (s && s.attributes.friendly_name) || b.entity, v, st: batteryState(v), missing: !s };
@@ -965,6 +965,7 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
     const show = c.batteries_always ? items : items.filter((i) => i.st === 'bad' || i.st === 'none');
     const el = this.shadowRoot.getElementById('batteries');
     if (el) el.style.display = show.length ? '' : 'none';
+    this._fitBottom();
     if (!show.length) return;
     const low = items.filter((i) => i.st === 'bad');
     const chip = low.length ? `<span class="chip bad cut" style="max-width:200px">${esc(low.map((i) => i.name).join(', '))} laden</span>` : '';
@@ -1024,20 +1025,27 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
     const c = this._config;
     const el = this.shadowRoot.getElementById('shopping');
     const ent = this._shoppingEntity();
-    if (el) el.style.display = c.shopping ? '' : 'none';
-    if (!c.shopping) return;
-    let body; let head = '';
     const st = this._state(ent);
-    if (!ent) body = `<span class="items mu">${c.shopping === 'auto' ? 'Keine Einkaufsliste gefunden (shopping)' : ''}</span>`;
-    else if (!st) body = '<span class="items hint">Einkaufsliste nicht gefunden</span>';
-    else if (this._shop === 'error') body = '<span class="items hint">Einkaufsliste nicht lesbar</span>';
-    else {
+    let html = '';
+    // Nur zeigen, wenn etwas auf der Liste steht (oder eine fest eingetragene Liste fehlt).
+    if (c.shopping && c.shopping !== 'auto' && !st) html = '<div class="hd" style="min-height:22px"><h2>Einkauf</h2></div><div class="items hint">Einkaufsliste nicht gefunden</div>';
+    else if (st && this._shop === 'error') html = '<div class="hd" style="min-height:22px"><h2>Einkauf</h2></div><div class="items hint">Einkaufsliste nicht lesbar</div>';
+    else if (st) {
       const n = Array.isArray(this._shop) ? this._shop.length : num(st.state);
       const items = Array.isArray(this._shop) ? this._shop : [];
-      head = n ? `<span class="chip warn">${n} ${n === 1 ? 'Sache' : 'Sachen'}</span>` : '';
-      body = n ? `<div class="items">${esc(items.join(', ') || 'wird geladen …')}</div>` : '<div class="items mu">Liste leer</div>';
+      if (n) html = `<div class="hd" style="min-height:22px"><h2>Einkauf</h2><span class="chip warn">${n} ${n === 1 ? 'Sache' : 'Sachen'}</span></div><div class="items">${esc(items.join(', ') || 'wird geladen …')}</div>`;
     }
-    this._set('shopping', `<div class="hd" style="min-height:22px"><h2>Einkauf</h2>${head}</div>${body}`);
+    if (el) el.style.display = html ? '' : 'none';
+    if (html) this._set('shopping', html);
+    this._fitBottom();
+  }
+
+  /** Untere Zeile (Akkus, Einkauf) ausblenden, wenn beide leer sind; der Schulblock bekommt dann den Platz. */
+  _fitBottom() {
+    const row = this.shadowRoot.querySelector('.brow');
+    if (!row) return;
+    const any = [...row.children].some((x) => x.style.display !== 'none');
+    row.style.display = any ? '' : 'none';
   }
 
   // ---------- Woche ----------
