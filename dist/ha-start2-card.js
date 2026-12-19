@@ -17,7 +17,7 @@ const DEFAULTS = {
   sun: 'sun.sun',
   waste_calendar: '', // Kalender der Müllabfuhr
   warnings: 'auto', // NINA-Warnungen: 'auto' = Warn-Sensoren der NINA-Integration selbst finden, Liste von binary_sensor.x, false = aus
-  rain_hint: 'Schirm, Jacke, Kinder Matschhose', // Hinweis bei Regen (in Kopfkarte und Wetter)
+  rain_hint: 'Schirm, Jacke, Matschhose', // Hinweis bei Regen (in Kopfkarte und Wetter)
   waste_reminder: '14:00', // ab dieser Uhrzeit am Vortag erinnert die Kopfkarte ans Rausstellen; false = aus
   waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
   route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }

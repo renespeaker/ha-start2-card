@@ -112,7 +112,7 @@ test('Wetter: Temperatur, Aussage, Schirm und Stundenverlauf', async () => {
   const { root, text, el } = await mount();
   assert.match(text('weather'), /6,4°/);
   assert.match(text('weather'), /gefühlt 4° · Regen/);
-  assert.match(text('weather'), /Schirm, Jacke, Kinder Matschhose/);
+  assert.match(text('weather'), /Schirm, Jacke, Matschhose/);
   assert.match(text('weather'), /Regen bis ca\. \d\d:\d\d, danach trocken/);
   assert.ok(root.querySelector('#weather svg.ch'));
   assert.match(text('weather'), /Jetzt/);
@@ -241,7 +241,7 @@ test('Einkauf: Liste aus der To-do-Entität', async () => {
 
 test('Regen: Hinweis auf Schirm oder Jacke auch in der Kopfkarte', async () => {
   const { text, el } = await mount();
-  assert.match(text('top'), /Kinder Matschhose/);
+  assert.match(text('top'), /Matschhose/);
   const now = new Date(2026, 11, 17, 7, 0);
   const likely = [9, 10].map((h) => ({ datetime: new Date(2026, 11, 17, h).toISOString(), precipitation: 0, precipitation_probability: h === 10 ? 70 : 10, condition: 'cloudy' }));
   assert.equal(mod.needUmbrella(now, likely), true);
