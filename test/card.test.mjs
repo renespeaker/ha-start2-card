@@ -359,3 +359,25 @@ test('freier Tag: Kopfkarte ohne Losfahren, Pendeln als Fahrzeiten jetzt', async
   assert.match(route, /Fahrzeiten jetzt · nächster Schultag/);
   assert.doesNotMatch(route, /bis 23:59/);
 });
+
+test('Verkehrskarte: Antippen springt zur Ansicht mit der ha-traffic-card', async () => {
+  history.replaceState(null, '', '/dashboard-wand/start');
+  const el = document.createElement('ha-start2-card');
+  el.setConfig(CONFIG);
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  let asked;
+  hass.callWS = async (msg) => {
+    if (msg.type === 'lovelace/config') { asked = msg.url_path; return { views: [{ path: 'start', cards: [{ type: 'custom:ha-start2-card' }] }, { path: 'verkehr', sections: [{ cards: [{ type: 'custom:ha-traffic-card' }] }] }] }; }
+    return { items: [] };
+  };
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 20));
+  let fired = false;
+  window.addEventListener('location-changed', () => { fired = true; }, { once: true });
+  el.shadowRoot.querySelector('.map').click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(asked, 'dashboard-wand');
+  assert.equal(window.location.pathname, '/dashboard-wand/verkehr');
+  assert.ok(fired);
+});
