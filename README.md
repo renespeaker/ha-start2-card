@@ -8,7 +8,7 @@ Eine Home-Assistant-Dashboard-Karte für den ersten Blick am Morgen. Oben steht,
 
 *Vorschau mit ausgedachten Beispieldaten. Personen, Termine und Strecken sind erfunden, die Verkehrskarte ist ein Platzhalter.*
 
-Stand 0.4.4. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.4.7. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 Gelesen wird von links nach rechts: Das Wetter steht links, daneben Schule und KiTa. Aufbau, Kopfkarte und Farben sind dieselben wie in den anderen Wall-Panel-Karten. Grün heißt frei oder voll geladen, Gelb heißt Achtung, Rot heißt Stau oder bald leer, Blau steht nur für Regen.
 
@@ -78,17 +78,19 @@ Alle Angaben sind freiwillig. Was fehlt, zeigt die Karte als kurzen Hinweis an d
 
 ## Die Bereiche
 
-**Kopfkarte.** „Losfahren um 07:30“ wird vom ersten Halt mit `arrive_by` rückwärts gerechnet, mit den aktuellen Fahrzeiten und dem Puffer `buffer` (Minuten, Standard 5). Ist die Zeit schon vorbei, steht dort „Jetzt losfahren“. Das Zeichen ist grün, wenn die Strecke frei ist, gelb ab 3 Minuten Verzögerung und rot ab 10 Minuten oder wenn es zu spät ist. Rechts stehen die nächste Müllabfuhr (am Vortag „heute rausstellen“) sowie Datum und Uhrzeit.
+**Kopfkarte.** „Losfahren um 07:30“ wird vom ersten Halt mit `arrive_by` rückwärts gerechnet, mit den aktuellen Fahrzeiten und dem Puffer `buffer` (Minuten, Standard 5). Ist die Zeit schon vorbei, steht dort „Jetzt losfahren“. Das Zeichen ist grün, wenn die Strecke frei ist, gelb ab 3 Minuten Verzögerung und rot ab 10 Minuten oder wenn es zu spät ist. Rechts stehen die nächste Müllabfuhr (am Vortag „heute rausstellen“) sowie Datum und Uhrzeit. Ab `waste_reminder` (Standard 14:00) am Tag vor der Abholung wird die ganze Kopfkarte zur Erinnerung, etwa „Gelbe Tonne rausstellen“ mit Tonnen-Zeichen; `waste_reminder: false` schaltet das ab. Regnet es oder ist Regen in den nächsten 12 Stunden wahrscheinlich (ab 60 %), steht in der Kopfkarte und beim Wetter der Hinweis `rain_hint` (Standard „Schirm, Jacke, Kinder Matschhose“).
 
 **Pendeln.** Für jeden Halt nach dem Start gibt es eine Kachel mit der Fahrzeit vom vorigen Halt, der Ankunftszeit und der Abweichung von der üblichen Fahrzeit `usual`. `travel` ist ein Sensor in Minuten (zum Beispiel aus der Waze-Integration) oder eine feste Zahl. Mehrere Varianten (`variants`) erscheinen als Umschalter oben rechts, die Wahl merkt sich das Gerät. Mit `map_url` erscheint rechts eine kleine eingebettete Verkehrskarte, darüber ein Hinweis „Strecke frei“, „teils zäh“ oder „Stau“ aus den Fahrzeiten.
 
-**Wetter.** Dieselben Zeichen und dieselbe Aussage wie die Wetterkarte (ha-weather-card): Temperatur, gefühlte Temperatur, ein Satz wie „Regen ab ca. 15 Uhr, bis dahin trocken“ und der Verlauf der nächsten Stunden mit Temperaturkurve, Regenbalken und Regenwahrscheinlichkeit. „Schirm mitnehmen“ erscheint, wenn in den nächsten 12 Stunden Regen kommt.
+**Wetter.** Dieselben Zeichen und dieselbe Aussage wie die Wetterkarte (ha-weather-card): Temperatur, gefühlte Temperatur, ein Satz wie „Regen ab ca. 15 Uhr, bis dahin trocken“ und der Verlauf der nächsten Stunden mit Temperaturkurve, Regenbalken und Regenwahrscheinlichkeit. Der Regenhinweis erscheint, wenn es regnet oder in den nächsten 12 Stunden Regen kommt oder sehr wahrscheinlich ist.
 
 **Schule und KiTa.** Ein gemeinsamer Block. Oben rechts steht „Heute 08:00 – 13:15“. Darunter steht der Stundenplan von heute als waagerechte Reihe, eine Kachel je Stunde, aus `school.lessons`, einem Kalender mit einem Termin je Schulstunde; Beschreibung oder Ort eines Termins erscheinen als Notiz, etwa „Turnbeutel“. Darunter steht unter „Als Nächstes“ in zwei Spalten eine Liste aus morgen (Schulzeit), den Schulterminen aus `school.dates` (innerhalb von `school.days` Tagen, Standard 28) und den KiTa-Terminen aus `kita.calendar` (innerhalb von `kita.days` Tagen, Standard 21), nach Datum sortiert, insgesamt `school.max` Einträge (Standard 8). Jede Zeile sagt, ob sie zur Schule oder zur KiTa gehört. Bei KiTa-Terminen von heute erscheint die Beschreibung als Hinweis, etwa „bis 09:00 da sein“.
 
 **Familie.** Termine aus allen `family`-Kalendern für heute und morgen, jeweils mit dem Namen des Kalenders.
 
-**Akkus.** Eine schmale Zeile unter dem Schulblock mit bis zu acht Akkusensoren in Prozent. Unter 50 % gelb, unter 20 % rot mit dem Hinweis „… laden“.
+**Akkus.** Eine schmale Kachel unter dem Schulblock mit bis zu acht Akkusensoren in Prozent. Unter 50 % gelb, unter 20 % rot mit dem Hinweis „… laden“.
+
+**Einkauf.** Neben den Akkus stehen die offenen Einträge der Einkaufsliste, etwa aus der Bring!-Integration. `shopping: auto` (Standard) sucht die To-do-Liste selbst (Integration Bring! oder Name mit Einkauf, Bring oder Shopping), `shopping: todo.x` legt sie fest, `shopping: false` blendet die Kachel aus.
 
 **Diese Woche.** Montag bis Sonntag mit den Schulzeiten aus dem Stundenplan, ganztägigen Schulterminen wie Ferien und dem ersten Termin aus Familie, KiTa oder Schule.
 

@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.4';
+const VERSION = '0.4.7';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -16,6 +16,8 @@ const DEFAULTS = {
   weather: 'weather.forecast_home',
   sun: 'sun.sun',
   waste_calendar: '', // Kalender der Müllabfuhr
+  rain_hint: 'Schirm, Jacke, Kinder Matschhose', // Hinweis bei Regen (in Kopfkarte und Wetter)
+  waste_reminder: '14:00', // ab dieser Uhrzeit am Vortag erinnert die Kopfkarte ans Rausstellen; false = aus
   waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
   route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }
   map_url: '', // Verkehrslage als eingebettete Seite (z. B. verkehr.nrw oder Waze), leer = keine Karte
@@ -23,6 +25,7 @@ const DEFAULTS = {
   kita: null, // { name, calendar, days: 21 }
   family: [], // [{ entity, name }] – Familienkalender, heute und morgen
   batteries: [], // [{ entity, name }]
+  shopping: 'auto', // To-do-Liste fürs Einkaufen (z. B. aus der Bring!-Integration): todo.x, 'auto' = selbst suchen, '' = aus
 };
 const LISTS = ['waste', 'family', 'batteries'];
 
@@ -207,10 +210,10 @@ function weatherHeadline(now, hourly, conditionNow) {
   return now.getHours() < 15 ? 'Heute trocken' : 'Trocken bis morgen';
 }
 
-/** Schirm nötig, wenn in den nächsten 12 Stunden eine nasse Stunde kommt. */
+/** Schirm nötig, wenn es in den nächsten 12 Stunden regnet oder Regen sehr wahrscheinlich ist (ab 60 %). */
 function needUmbrella(now, hourly) {
   const t0 = now.getTime();
-  return normHourly(hourly).some((h) => h.t + 3600000 > t0 && h.t <= t0 + 12 * 3600000 && isWet(h));
+  return normHourly(hourly).some((h) => h.t + 3600000 > t0 && h.t <= t0 + 12 * 3600000 && (isWet(h) || (h.prob != null && h.prob >= 60)));
 }
 
 const CLOUD = 'M18 50h30a11 11 0 0 0 1-22 15 15 0 0 0-29-3 12.5 12.5 0 0 0-2 25z';
@@ -306,6 +309,7 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .chip.warn{background:var(--accent-soft);color:var(--accent-text)}
 .chip.good{background:var(--good-soft);color:var(--good-text)}
 .chip.bad{background:var(--bad-soft);color:var(--bad-text)}
+.chip.rain{background:rgba(61,143,230,.14);color:var(--rain-text);font-size:14px;padding:6px 14px}
 .chip.plain{background:var(--card);color:var(--text)}
 .hint{color:var(--bad)}
 /* Kopfkarte: überall gleich – 112 px, 64-px-Zeichen, Titel 30 px, Unterzeile 14 px, rechts ein Feld in --inner */
@@ -376,10 +380,13 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 .date .su{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #kita{flex:1;gap:4px}
 #kita .tm{width:62px;font-size:13px}
-#batteries{height:60px;flex:none;flex-direction:row;align-items:center;gap:18px}
-.bats{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:18px}
-.bat{display:flex;align-items:center;gap:8px;height:22px;min-width:0}
-.bat .n{font-size:13px;font-weight:600;width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.brow{height:100px;flex:none;display:flex;gap:12px}
+#batteries{flex:1;gap:4px}
+#shopping{width:340px;flex:none;gap:4px}
+#shopping .items{font-size:14px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 24px}
+.bat{display:flex;align-items:center;gap:6px;height:22px;min-width:0}
+.bat .n{font-size:13px;font-weight:600;width:70px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meter{flex:1;height:6px;border-radius:3px;background:var(--inner);overflow:hidden}
 .meter i{display:block;height:100%;border-radius:4px}
 .bat .v{width:38px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
@@ -394,6 +401,8 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 `;
 
 const ICON_CAR = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M5 12h14"/><circle cx="8" cy="15" r="1"/><circle cx="16" cy="15" r="1"/><path d="M6 17v2M18 17v2"/></svg>';
+const ICON_BIN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg>';
+const ICON_UMBRELLA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="margin-right:6px"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v7a2 2 0 0 0 4 0"/></svg>';
 const ICON_SUN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 
 class HaStart2Card extends HTMLElement {
@@ -435,6 +444,20 @@ class HaStart2Card extends HTMLElement {
     if (!this._config) return;
     this._update();
     if (first && this.isConnected) this._start();
+    else this._watchShopping();
+  }
+
+  /** Einkaufsliste neu laden, sobald sich ihr Zustand (Anzahl offener Einträge) ändert. */
+  _watchShopping() {
+    const ent = this._shoppingEntity(); const st = this._state(ent);
+    const sig = st ? `${ent}:${st.state}` : '';
+    if (sig === this._shopSig) return;
+    const had = this._shopSig !== undefined;
+    this._shopSig = sig;
+    if (!had || !st || !this._hass.callWS) return;
+    this._hass.callWS({ type: 'todo/item/list', entity_id: ent })
+      .then((r) => { this._shop = (r && r.items ? r.items : []).filter((i) => i.status !== 'completed').map((i) => i.summary); this._renderShopping(); })
+      .catch(() => { this._shop = 'error'; this._renderShopping(); });
   }
 
   getCardSize() { return 12; }
@@ -507,6 +530,12 @@ class HaStart2Card extends HTMLElement {
           this._cal.family = all.flatMap((x) => (Array.isArray(x.r) ? x.r : []));
         }));
     }
+    const shop = this._shoppingEntity();
+    if (shop && hass.callWS) {
+      jobs.push(hass.callWS({ type: 'todo/item/list', entity_id: shop })
+        .then((r) => { this._shop = (r && r.items ? r.items : []).filter((i) => i.status !== 'completed').map((i) => i.summary); })
+        .catch(() => { this._shop = 'error'; }));
+    }
     await Promise.all(jobs);
     this._renderAll();
   }
@@ -516,7 +545,7 @@ class HaStart2Card extends HTMLElement {
     if (!c.weather || !hass.connection || !hass.states[c.weather]) return;
     try {
       const p = hass.connection.subscribeMessage(
-        (msg) => { this._hourly = msg.forecast || []; this._renderWeather(); },
+        (msg) => { this._hourly = msg.forecast || []; this._renderWeather(); this._renderTop(); },
         { type: 'weather/subscribe_forecast', forecast_type: 'hourly', entity_id: c.weather },
       );
       p.catch(() => {});
@@ -537,7 +566,7 @@ class HaStart2Card extends HTMLElement {
     <div class="lcol"><section class="card" id="weather"></section><section class="card grow list" id="family"></section></div>
     <div class="rcol">
       <section class="card" id="school"></section>
-      <section class="card" id="batteries"></section>
+      <div class="brow"><section class="card" id="batteries"></section><section class="card" id="shopping"></section></div>
     </div>
   </div>
   <section class="card" id="week"></section>
@@ -557,7 +586,7 @@ class HaStart2Card extends HTMLElement {
   _renderAll() {
     if (!this._built) return;
     this._renderTop(); this._renderRoute(); this._renderWeather(); this._renderFamily();
-    this._renderSchool(); this._renderBatteries(); this._renderWeek();
+    this._renderSchool(); this._renderBatteries(); this._renderShopping(); this._renderWeek();
   }
 
   _tick() { if (this._built) { this._renderTop(); this._renderRoute(); this._renderSchool(); } }
@@ -643,11 +672,22 @@ class HaStart2Card extends HTMLElement {
         else if (first.days === 0) { cls = 'bad'; label = 'Müll · heute Abholung'; }
         else label = `Müll · ${first.text}`;
         main = esc(same.map((i) => i.name).join(' + '));
+        // Am Nachmittag und Abend vor der Abholung groß in der Kopfkarte erinnern.
+        const [fh, fm] = String(c.waste_reminder || '14:00').split(':').map(Number);
+        if (first.days === 1 && c.waste_reminder !== false && now.getHours() * 60 + now.getMinutes() >= fh * 60 + (fm || 0)) {
+          const names = same.map((i) => i.name).join(' + ');
+          icon = ICON_BIN; state = 'warn';
+          title = `${names} rausstellen`;
+          sub.unshift('Abholung morgen früh');
+        }
       }
       waste = `<div style="min-width:0"><h2 class="${cls}">${esc(label)}</h2><div class="big cut" style="max-width:260px">${main}</div></div><div class="vr"></div>`;
     }
+    const w = this._state(c.weather);
+    const rain = w && (WET_CONDITIONS.includes(w.state) || needUmbrella(now, this._hourly));
+    const rainChip = rain ? `<span class="chip rain">${ICON_UMBRELLA}${esc(c.rain_hint)}</span>` : '';
     this._set('top', `<div class="sign ${state}">${icon}</div>
-<div style="flex:1;min-width:0"><div class="ttl">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div>
+<div style="flex:1;min-width:0"><div class="ttl">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div>${rainChip}
 <div class="field">${waste}<div><h2>${esc(WD_LONG[now.getDay()])}, ${ddmm(now)}</h2><div class="clock">${hhmm(now)}</div></div></div>`);
   }
 
@@ -722,7 +762,7 @@ class HaStart2Card extends HTMLElement {
     const umbrella = needUmbrella(now, this._hourly) || WET_CONDITIONS.includes(w.state);
     const hl = weatherHeadline(now, this._hourly, w.state);
     const feel = [feels == null ? '' : `gefühlt ${fmtNum(feels)}°`, CONDITIONS[w.state] || ''].filter(Boolean).join(' · ');
-    this._set('weather', `<div class="hd"><h2>Wetter heute</h2>${umbrella ? '<span class="chip warn">Schirm mitnehmen</span>' : ''}</div>
+    this._set('weather', `<div class="hd"><h2>Wetter heute</h2>${umbrella ? `<span class="chip warn">${esc(this._config.rain_hint)}</span>` : ''}</div>
 <div class="hero">${wxIcon(cond, 72)}<div style="flex:none"><div class="temp">${temp == null ? '–' : fmtNum(temp, 1)}<small>°</small></div><div class="mu" style="font-size:12px;margin-top:4px;white-space:nowrap">${esc(feel)}</div></div>
 <div class="vr"></div><div class="hl">${esc(hl)}</div></div>
 ${this._hoursChart(now)}`);
@@ -901,17 +941,50 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
 
   _renderBatteries() {
     const c = this._config;
-    if (!c.batteries.length) { this._set('batteries', '<h2>Akkus</h2><div class="msg">Keine Geräte eingetragen (batteries)</div>'); return; }
+    if (!c.batteries.length) { this._set('batteries', '<div class="hd" style="min-height:22px"><h2>Akkus</h2></div><div class="msg">Keine Geräte eingetragen (batteries)</div>'); return; }
     const items = c.batteries.map((b) => {
       const s = this._state(b.entity); const v = this._number(b.entity);
       return { name: b.name || (s && s.attributes.friendly_name) || b.entity, v, st: batteryState(v), missing: !s };
     });
     const low = items.filter((i) => i.st === 'bad');
-    const chip = low.length ? `<span class="chip bad cut" style="max-width:220px">${esc(low.map((i) => i.name).join(', '))} laden</span>` : '';
+    const chip = low.length ? `<span class="chip bad cut" style="max-width:200px">${esc(low.map((i) => i.name).join(', '))} laden</span>` : '';
     const color = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)', none: 'var(--line)' };
     const rows = items.slice(0, 8).map((i) => `<div class="bat"><span class="n">${esc(i.name)}</span><div class="meter"><i style="width:${i.v == null ? 0 : Math.max(2, Math.min(100, i.v))}%;background:${color[i.st]}"></i></div>
 <span class="v"${i.st === 'bad' ? ' style="color:var(--bad-text)"' : ''}>${i.missing ? '<span class="hint" style="font-size:11px">fehlt</span>' : i.v == null ? '–' : `${Math.round(i.v)} %`}</span></div>`).join('');
-    this._set('batteries', `<h2 style="flex:none">Akkus</h2><div class="bats">${rows}</div>${chip}`);
+    this._set('batteries', `<div class="hd" style="min-height:22px"><h2>Akkus</h2>${chip}</div><div class="bats">${rows}</div>`);
+  }
+
+  // ---------- Einkauf ----------
+
+  /** To-do-Liste fürs Einkaufen: eingetragen oder selbst gesucht (Name enthält Einkauf, Bring oder Shopping). */
+  _shoppingEntity() {
+    const c = this._config; const hass = this._hass;
+    if (!c.shopping || !hass) return '';
+    if (c.shopping !== 'auto') return c.shopping;
+    const ids = Object.keys(hass.states).filter((id) => id.startsWith('todo.'));
+    const reg = hass.entities || {};
+    return ids.find((id) => reg[id] && reg[id].platform === 'bring')
+      || ids.find((id) => /einkauf|bring|shopping/i.test(`${id} ${hass.states[id].attributes.friendly_name || ''}`)) || '';
+  }
+
+  _renderShopping() {
+    const c = this._config;
+    const el = this.shadowRoot.getElementById('shopping');
+    const ent = this._shoppingEntity();
+    if (el) el.style.display = c.shopping ? '' : 'none';
+    if (!c.shopping) return;
+    let body; let head = '';
+    const st = this._state(ent);
+    if (!ent) body = `<span class="items mu">${c.shopping === 'auto' ? 'Keine Einkaufsliste gefunden (shopping)' : ''}</span>`;
+    else if (!st) body = '<span class="items hint">Einkaufsliste nicht gefunden</span>';
+    else if (this._shop === 'error') body = '<span class="items hint">Einkaufsliste nicht lesbar</span>';
+    else {
+      const n = Array.isArray(this._shop) ? this._shop.length : num(st.state);
+      const items = Array.isArray(this._shop) ? this._shop : [];
+      head = n ? `<span class="chip warn">${n} ${n === 1 ? 'Sache' : 'Sachen'}</span>` : '';
+      body = n ? `<div class="items">${esc(items.join(', ') || 'wird geladen …')}</div>` : '<div class="items mu">Liste leer</div>';
+    }
+    this._set('shopping', `<div class="hd" style="min-height:22px"><h2>Einkauf</h2>${head}</div>${body}`);
   }
 
   // ---------- Woche ----------

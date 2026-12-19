@@ -80,11 +80,11 @@ function makeHass(dark) {
       'weather.forecast_home': st('cloudy', { temperature: 3.4, apparent_temperature: 0, wind_speed: 14, humidity: 88 }),
       'sun.sun': st('above_horizon', { next_rising: d(1, 8, 22).toISOString(), next_setting: d(0, 16, 28).toISOString() }),
       'sensor.fahrzeit_schule': st('15'), 'sensor.fahrzeit_kita': st('7'), 'sensor.fahrzeit_buero': st('16'),
-      'sensor.handy_alex_akku': st('82'), 'sensor.handy_sam_akku': st('64'), 'sensor.handy_mia_akku': st('41'), 'sensor.tablet_akku': st('14'),
+      'todo.einkauf': st('5', { friendly_name: 'Einkauf' }), 'sensor.handy_alex_akku': st('82'), 'sensor.handy_sam_akku': st('64'), 'sensor.handy_mia_akku': st('41'), 'sensor.tablet_akku': st('14'),
       ...Object.fromEntries(Object.keys(CAL).map((k) => [k, st('off')])),
     },
     callApi: async (method, path) => CAL[path.split('?')[0].replace('calendars/', '')] || [],
-    callWS: async () => ({}),
+    callWS: async () => ({ items: ['Milch', 'Brot', 'Äpfel', 'Kaffee', 'Backpapier'].map((summary) => ({ summary, status: 'needs_action' })) }),
     callService: () => {},
     connection: {
       subscribeMessage: (cb) => { setTimeout(() => cb({ forecast: hourly }), 10); return Promise.resolve(() => {}); },

@@ -77,7 +77,7 @@ async function mount(config = CONFIG) {
 test('baut alle Bereiche in der Reihenfolge des Entwurfs', async () => {
   const { root, el } = await mount();
   const ids = [...root.querySelectorAll('section.card')].map((s) => s.id);
-  assert.deepEqual(ids, ['top', 'route', 'weather', 'family', 'school', 'batteries', 'week']);
+  assert.deepEqual(ids, ['top', 'route', 'weather', 'family', 'school', 'batteries', 'shopping', 'week']);
   el.remove();
 });
 
@@ -112,7 +112,7 @@ test('Wetter: Temperatur, Aussage, Schirm und Stundenverlauf', async () => {
   const { root, text, el } = await mount();
   assert.match(text('weather'), /6,4°/);
   assert.match(text('weather'), /gefühlt 4° · Regen/);
-  assert.match(text('weather'), /Schirm mitnehmen/);
+  assert.match(text('weather'), /Schirm, Jacke, Kinder Matschhose/);
   assert.match(text('weather'), /Regen bis ca\. \d\d:\d\d, danach trocken/);
   assert.ok(root.querySelector('#weather svg.ch'));
   assert.match(text('weather'), /Jetzt/);
@@ -210,5 +210,40 @@ test('nur KiTa eingetragen: Termine über die ganze Breite', async () => {
   const { text, el } = await mount({ kita: { name: 'Klein', calendar: 'calendar.kita' } });
   assert.match(text('school'), /KiTa · Klein/);
   assert.match(text('school'), /Laternenfest/);
+  el.remove();
+});
+
+test('Müll: am Nachmittag vor der Abholung groß in der Kopfkarte', async () => {
+  const { text, el } = await mount({ waste_calendar: 'calendar.waste', waste_reminder: '00:00' });
+  assert.match(text('top'), /Gelbe Tonne rausstellen/);
+  assert.match(text('top'), /Abholung morgen früh/);
+  el.remove();
+  const off = await mount({ waste_calendar: 'calendar.waste', waste_reminder: false });
+  assert.doesNotMatch(off.text('top'), /Gelbe Tonne rausstellen/);
+  off.el.remove();
+});
+
+test('Einkauf: Liste aus der To-do-Entität', async () => {
+  const el = document.createElement('ha-start2-card');
+  el.setConfig({});
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  hass.states['todo.einkaufsliste'] = st('2', { friendly_name: 'Einkaufsliste' });
+  hass.callWS = async (msg) => (msg.type === 'todo/item/list' ? { items: [{ summary: 'Milch', status: 'needs_action' }, { summary: 'Brot', status: 'needs_action' }, { summary: 'Salz', status: 'completed' }] } : {});
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 20));
+  const t = el.shadowRoot.getElementById('shopping').textContent.replace(/\s+/g, ' ');
+  assert.match(t, /2 Sachen/);
+  assert.match(t, /Milch, Brot/);
+  assert.doesNotMatch(t, /Salz/);
+  el.remove();
+});
+
+test('Regen: Hinweis auf Schirm oder Jacke auch in der Kopfkarte', async () => {
+  const { text, el } = await mount();
+  assert.match(text('top'), /Kinder Matschhose/);
+  const now = new Date(2026, 11, 17, 7, 0);
+  const likely = [9, 10].map((h) => ({ datetime: new Date(2026, 11, 17, h).toISOString(), precipitation: 0, precipitation_probability: h === 10 ? 70 : 10, condition: 'cloudy' }));
+  assert.equal(mod.needUmbrella(now, likely), true);
   el.remove();
 });
