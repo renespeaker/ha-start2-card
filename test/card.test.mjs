@@ -247,3 +247,27 @@ test('Regen: Hinweis auf Schirm oder Jacke auch in der Kopfkarte', async () => {
   assert.equal(mod.needUmbrella(now, likely), true);
   el.remove();
 });
+
+test('NINA: schwere Warnung übernimmt die Kopfkarte, leichte als Chip', async () => {
+  const el = document.createElement('ha-start2-card');
+  el.setConfig({});
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  hass.states['binary_sensor.musterstadt_warning_1'] = st('on', { headline: 'Unwetterwarnung Sturm', severity: 'Severe', sender: 'DWD', expires: new Date(Date.now() + 3600000).toISOString() });
+  hass.states['binary_sensor.musterstadt_warning_2'] = st('on', {});
+  hass.states['binary_sensor.musterstadt_warning_3'] = st('off', {});
+  hass.states['sensor.musterstadt_warning_2_headline'] = st('Glätte');
+  hass.states['sensor.musterstadt_warning_2_severity'] = st('Minor');
+  hass.entities = {
+    'binary_sensor.musterstadt_warning_2': { platform: 'nina', device_id: 'd2' },
+    'sensor.musterstadt_warning_2_headline': { platform: 'nina', device_id: 'd2', translation_key: 'headline' },
+    'sensor.musterstadt_warning_2_severity': { platform: 'nina', device_id: 'd2', translation_key: 'severity' },
+  };
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 20));
+  const t = el.shadowRoot.getElementById('top').textContent.replace(/\s+/g, ' ');
+  assert.match(t, /Unwetterwarnung Sturm/);
+  assert.match(t, /DWD/);
+  assert.match(t, /Glätte/);
+  el.remove();
+});

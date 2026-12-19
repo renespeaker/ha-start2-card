@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.7';
+const VERSION = '0.4.8';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -16,6 +16,7 @@ const DEFAULTS = {
   weather: 'weather.forecast_home',
   sun: 'sun.sun',
   waste_calendar: '', // Kalender der Müllabfuhr
+  warnings: 'auto', // NINA-Warnungen: 'auto' = Warn-Sensoren der NINA-Integration selbst finden, Liste von binary_sensor.x, false = aus
   rain_hint: 'Schirm, Jacke, Kinder Matschhose', // Hinweis bei Regen (in Kopfkarte und Wetter)
   waste_reminder: '14:00', // ab dieser Uhrzeit am Vortag erinnert die Kopfkarte ans Rausstellen; false = aus
   waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
@@ -310,6 +311,7 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .chip.good{background:var(--good-soft);color:var(--good-text)}
 .chip.bad{background:var(--bad-soft);color:var(--bad-text)}
 .chip.rain{background:rgba(61,143,230,.14);color:var(--rain-text);font-size:14px;padding:6px 14px}
+.chip.big{font-size:14px;padding:6px 14px}
 .chip.plain{background:var(--card);color:var(--text)}
 .hint{color:var(--bad)}
 /* Kopfkarte: überall gleich – 112 px, 64-px-Zeichen, Titel 30 px, Unterzeile 14 px, rechts ein Feld in --inner */
@@ -403,6 +405,8 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 const ICON_CAR = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M5 12h14"/><circle cx="8" cy="15" r="1"/><circle cx="16" cy="15" r="1"/><path d="M6 17v2M18 17v2"/></svg>';
 const ICON_BIN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg>';
 const ICON_UMBRELLA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="margin-right:6px"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v7a2 2 0 0 0 4 0"/></svg>';
+const ICON_WARN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>';
+const ICON_WARN_S = ICON_WARN.replace('width="34" height="34"', 'width="16" height="16" style="margin-right:6px;flex:none"');
 const ICON_SUN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 
 class HaStart2Card extends HTMLElement {
@@ -683,11 +687,21 @@ class HaStart2Card extends HTMLElement {
       }
       waste = `<div style="min-width:0"><h2 class="${cls}">${esc(label)}</h2><div class="big cut" style="max-width:260px">${main}</div></div><div class="vr"></div>`;
     }
+    // NINA: schwere Warnungen übernehmen die Kopfkarte, leichtere stehen als Chip daneben.
+    const warns = this._warnings();
+    const big = warns.find((x) => x.level >= 3);
+    if (big) {
+      icon = ICON_WARN; state = 'bad';
+      title = big.headline;
+      sub.splice(0, sub.length, ...[big.expires ? `bis ${dayDiff(big.expires, now) === 0 ? hhmm(big.expires) : `${WD[big.expires.getDay()]} ${hhmm(big.expires)}`}` : '', big.sender].filter(Boolean));
+    }
+    const small = warns.filter((x) => x !== big);
+    const warnChip = small.length ? `<span class="chip ${small[0].level >= 2 ? 'warn' : ''} big cut" style="max-width:300px">${ICON_WARN_S}${esc(small[0].headline)}${small.length > 1 ? ` +${small.length - 1}` : ''}</span>` : '';
     const w = this._state(c.weather);
     const rain = w && (WET_CONDITIONS.includes(w.state) || needUmbrella(now, this._hourly));
     const rainChip = rain ? `<span class="chip rain">${ICON_UMBRELLA}${esc(c.rain_hint)}</span>` : '';
     this._set('top', `<div class="sign ${state}">${icon}</div>
-<div style="flex:1;min-width:0"><div class="ttl">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div>${rainChip}
+<div style="flex:1;min-width:0"><div class="ttl">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div><div class="row" style="gap:8px;flex:none;flex-direction:column;align-items:flex-end">${warnChip}${rainChip}</div>
 <div class="field">${waste}<div><h2>${esc(WD_LONG[now.getDay()])}, ${ddmm(now)}</h2><div class="clock">${hhmm(now)}</div></div></div>`);
   }
 
@@ -952,6 +966,39 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
     const rows = items.slice(0, 8).map((i) => `<div class="bat"><span class="n">${esc(i.name)}</span><div class="meter"><i style="width:${i.v == null ? 0 : Math.max(2, Math.min(100, i.v))}%;background:${color[i.st]}"></i></div>
 <span class="v"${i.st === 'bad' ? ' style="color:var(--bad-text)"' : ''}>${i.missing ? '<span class="hint" style="font-size:11px">fehlt</span>' : i.v == null ? '–' : `${Math.round(i.v)} %`}</span></div>`).join('');
     this._set('batteries', `<div class="hd" style="min-height:22px"><h2>Akkus</h2>${chip}</div><div class="bats">${rows}</div>`);
+  }
+
+  // ---------- Warnungen (NINA) ----------
+
+  /**
+   * Aktive NINA-Warnungen: [{ headline, level (1 gering … 4 extrem), expires, sender }], schwerste zuerst.
+   * Neuere NINA-Versionen legen Überschrift, Schwere usw. als eigene Sensoren am selben Gerät ab, ältere als Attribute.
+   */
+  _warnings() {
+    const c = this._config; const hass = this._hass;
+    if (!c.warnings || !hass) return [];
+    const reg = hass.entities || {};
+    let ids;
+    if (Array.isArray(c.warnings)) ids = c.warnings;
+    else ids = Object.keys(hass.states).filter((id) => id.startsWith('binary_sensor.') && ((reg[id] && reg[id].platform === 'nina') || /(^|_)(nina|warnung|warning)_\d+$/.test(id.split('.')[1])));
+    const LEVEL = { extreme: 4, severe: 3, moderate: 2, minor: 1 };
+    const sibling = (id, keys) => {
+      const dev = reg[id] && reg[id].device_id;
+      if (!dev) return undefined;
+      const hit = Object.keys(reg).find((e) => e !== id && reg[e].device_id === dev && keys.some((k) => (reg[e].translation_key || '') === k || e.includes(k)));
+      const st = hit && hass.states[hit];
+      return st && !BAD_STATES.includes(st.state) ? st.state : undefined;
+    };
+    return ids.map((id) => {
+      const st = hass.states[id];
+      if (!st || st.state !== 'on') return null;
+      const a = st.attributes || {};
+      const headline = a.headline || sibling(id, ['headline', 'uberschrift']) || a.friendly_name || 'Warnung';
+      const sev = String(a.severity || sibling(id, ['severity', 'schwere']) || '').toLowerCase();
+      const exp = a.expires || sibling(id, ['expires', 'ablauf']);
+      const expires = exp ? new Date(exp) : null;
+      return { headline, level: LEVEL[sev] || 1, expires: expires && !Number.isNaN(+expires) ? expires : null, sender: a.sender || sibling(id, ['sender', 'absender']) || '' };
+    }).filter(Boolean).sort((x, y) => y.level - x.level);
   }
 
   // ---------- Einkauf ----------
