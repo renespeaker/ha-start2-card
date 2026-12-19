@@ -8,7 +8,7 @@ Eine Home-Assistant-Dashboard-Karte für den ersten Blick am Morgen. Oben steht,
 
 *Vorschau mit ausgedachten Beispieldaten. Personen, Termine und Strecken sind erfunden, die Verkehrskarte ist ein Platzhalter.*
 
-Stand 0.4.1. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.4.2. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 Gelesen wird von links nach rechts: Das Wetter steht links, daneben Schule und KiTa. Aufbau, Kopfkarte und Farben sind dieselben wie in den anderen Wall-Panel-Karten. Grün heißt frei oder voll geladen, Gelb heißt Achtung, Rot heißt Stau oder bald leer, Blau steht nur für Regen.
 
@@ -84,9 +84,9 @@ Alle Angaben sind freiwillig. Was fehlt, zeigt die Karte als kurzen Hinweis an d
 
 **Wetter.** Dieselben Zeichen und dieselbe Aussage wie die Wetterkarte (ha-weather-card): Temperatur, gefühlte Temperatur, ein Satz wie „Regen ab ca. 15 Uhr, bis dahin trocken“ und der Verlauf der nächsten Stunden mit Temperaturkurve, Regenbalken und Regenwahrscheinlichkeit. „Schirm mitnehmen“ erscheint, wenn in den nächsten 12 Stunden Regen kommt.
 
-**Schule.** `lessons` ist ein Kalender mit einem Termin je Schulstunde. Aus dem ersten und letzten Termin des Tages werden Beginn und Schulschluss. Beschreibung oder Ort eines Termins erscheinen als Notiz, etwa „Turnbeutel“. `dates` ist der Kalender mit Schulterminen, gezeigt werden die nächsten `max` (Standard 4) Termine innerhalb von `days` Tagen (Standard 28). Unten steht, wann die Schule morgen beginnt und endet.
+**Schule.** Ein kompakter Block. Oben rechts steht „Heute 08:00 – 13:15“. Links folgt der Stundenplan von heute aus `lessons`, einem Kalender mit einem Termin je Schulstunde; Beschreibung oder Ort eines Termins erscheinen als Notiz, etwa „Turnbeutel“. Rechts steht in einer Liste, was als Nächstes kommt: zuerst morgen (Schulzeit oder ein Schultermin von morgen), dann die Schultermine aus `dates`, insgesamt `max` Zeilen (Standard 4) innerhalb von `days` Tagen (Standard 28).
 
-**KiTa.** Die nächsten zwei Termine aus `kita.calendar` innerhalb von `days` Tagen (Standard 21). Bei Terminen von heute erscheint die Beschreibung als Hinweis, etwa „bis 09:00 da sein“.
+**KiTa.** Die nächsten Termine aus `kita.calendar` innerhalb von `days` Tagen (Standard 21), höchstens `max` (Standard 4). Bei Terminen von heute erscheint die Beschreibung als Hinweis, etwa „bis 09:00 da sein“.
 
 **Familie.** Termine aus allen `family`-Kalendern für heute und morgen, jeweils mit dem Namen des Kalenders.
 

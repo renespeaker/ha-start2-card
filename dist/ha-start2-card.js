@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.1';
+const VERSION = '0.4.2';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -357,30 +357,24 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 .list .tm{width:46px;flex:none;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .list .ti{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list h2{margin-top:4px}
-#school{flex:1}
-.sch{display:flex;gap:16px;flex:1;min-height:0}
-.les{width:400px;flex:none;display:flex;flex-direction:column}
-.boxes{display:flex;gap:10px}
-.box{flex:1;background:var(--inner);border-radius:10px;padding:8px 14px}
-.box.warn{background:var(--accent-soft)}
-.box.warn h2{color:var(--accent-text)}
-.box .v{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
-.lesson{display:flex;align-items:center;gap:12px;height:40px;border-bottom:1px solid var(--line);flex:none}
-.nr{width:30px;height:30px;border-radius:8px;background:var(--inner);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none}
+#school{flex:none}
+.sch{display:flex;gap:16px;min-height:0}
+.les{width:420px;flex:none;display:flex;flex-direction:column}
+.lesson{display:flex;align-items:center;gap:10px;height:30px;border-bottom:1px solid var(--line);flex:none}
+.nr{width:22px;height:22px;border-radius:6px;background:var(--inner);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none}
 .nr.warn{background:var(--accent-soft);color:var(--accent-text)}
-.lesson .f{font-size:15px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lesson .note{font-size:13px;font-weight:600;color:var(--accent-text);max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lesson .t{width:86px;text-align:right;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.lesson .f{font-size:14px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lesson .note{font-size:12px;font-weight:600;color:var(--accent-text);max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lesson .t{width:80px;text-align:right;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
 .sep{width:1px;background:var(--line);flex:none}
 .dates{flex:1;min-width:0;display:flex;flex-direction:column}
-.date{display:flex;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
-.cal{width:40px;height:40px;border-radius:10px;background:var(--inner);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
-.cal span{font-size:10px;font-weight:700;color:var(--muted);line-height:1}
-.cal b{font-size:16px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.date{display:flex;gap:10px;align-items:center;height:45px;border-bottom:1px solid var(--line);flex:none}
+.cal{width:34px;height:34px;border-radius:8px;background:var(--inner);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
+.cal span{font-size:9px;font-weight:700;color:var(--muted);line-height:1}
+.cal b{font-size:14px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .date .ti{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .date .su{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.note-box{background:var(--inner);border-radius:10px;padding:9px 14px;font-size:13px}
-.brow{height:150px;flex:none;display:flex;gap:12px}
+.brow{flex:1;min-height:150px;display:flex;gap:12px}
 #kita{flex:1;gap:4px}
 #kita .tm{width:62px;font-size:13px}
 #batteries{width:250px;flex:none;gap:4px}
@@ -816,54 +810,58 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
     const title = `Schule${s && s.name ? ` · ${esc(s.name)}` : ''}`;
     if (!s) { this._set('school', `<div class="hd"><h2>${title}</h2></div><div class="msg">Keine Schule eingetragen (school)</div>`); return; }
     const now = new Date();
-    // Stundenplan
+    const lessonsOk = s.lessons && Array.isArray(this._cal.lessons);
+    const sd = lessonsOk ? schoolDay(this._cal.lessons, now) : null;
+    // Kopfzeile: heute und morgen auf einen Blick
+    const pills = [];
+    if (lessonsOk) {
+      pills.push(sd ? `<span class="chip warn"><span>Heute ${hhmm(sd.begin)} – <b>${hhmm(sd.end)}</b></span></span>` : '<span class="chip">Heute frei</span>');
+    }
+    // Stundenplan (links)
     let left;
     const lp = this._calProblem('lessons', 'Stundenplan-Kalender');
     if (!s.lessons) left = '<div class="msg">Kein Stundenplan eingetragen (school.lessons)</div>';
     else if (lp) left = `<div class="msg hint">${esc(lp)}</div>`;
     else if (this._cal.lessons === undefined) left = '<div class="msg">Stundenplan wird geladen …</div>';
+    else if (!sd) left = '<div class="msg">Heute keine Schule</div>';
     else {
-      const sd = schoolDay(this._cal.lessons, now);
-      if (!sd) left = '<div class="msg">Heute keine Schule</div>';
-      else {
-        const done = now > sd.end;
-        const rows = sd.lessons.slice(0, 8).map((l, i) => {
-          const hot = !!l.note;
-          const cur = l.start <= now && l.end > now;
-          return `<div class="lesson"${l.end < now ? ' style="opacity:.55"' : ''}><span class="nr${hot || cur ? ' warn' : ''}">${i + 1}</span><span class="f">${esc(l.title)}</span>${l.note ? `<span class="note">${esc(l.note)}</span>` : ''}<span class="t">${hhmm(l.start)}–${hhmm(l.end)}</span></div>`;
-        }).join('');
-        left = `<div class="boxes"><div class="box"><h2>Beginn</h2><div class="v">${hhmm(sd.begin)}</div></div><div class="box warn"><h2>Schulschluss</h2><div class="v">${hhmm(sd.end)}</div></div></div>
-${done ? '<div class="mu" style="padding:8px 0">Schule für heute vorbei</div>' : ''}${rows}`;
-      }
+      left = sd.lessons.slice(0, 8).map((l, i) => {
+        const cur = l.start <= now && l.end > now;
+        return `<div class="lesson"${l.end < now ? ' style="opacity:.5"' : ''}><span class="nr${l.note || cur ? ' warn' : ''}">${i + 1}</span><span class="f">${esc(l.title)}</span>${l.note ? `<span class="note">${esc(l.note)}</span>` : ''}<span class="t">${hhmm(l.start)}–${hhmm(l.end)}</span></div>`;
+      }).join('');
     }
-    // Termine
-    let right;
+    // Als Nächstes (rechts): morgen und die Schultermine in einer Liste
     const days = Number(s.days) || 28; const max = Number(s.max) || 4;
+    const rows = [];
     const dp = this._calProblem('dates', 'Schultermine-Kalender');
-    if (!s.dates) right = '<div class="msg">Keine Schultermine eingetragen (school.dates)</div>';
-    else if (dp) right = `<div class="msg hint">${esc(dp)}</div>`;
-    else if (this._cal.dates === undefined) right = '<div class="msg">Termine werden geladen …</div>';
-    else {
-      const today = startOfDay(now); const until = addDays(today, days);
-      const list = this._cal.dates.filter((e) => e.end > now && e.start < until).sort((a, b) => a.start - b.start).slice(0, max);
-      right = list.length ? list.map((e) => {
-        const d = Math.max(0, dayDiff(e.start, now));
-        const lastDay = e.allDay ? addDays(e.end, -1) : e.end;
-        const multi = dayDiff(lastDay, e.start) >= 1;
-        const sub = [e.allDay ? (multi ? `bis ${ddmm(lastDay)}` : 'ganztägig') : `${hhmm(e.start)}${e.end > e.start ? `–${hhmm(e.end)}` : ''}`, e.note].filter(Boolean).join(' · ');
-        const cls = d <= 1 ? 'warn' : '';
-        return `<div class="date"><div class="cal"><span>${WD[e.start.getDay()].toUpperCase()}</span><b>${e.start.getDate()}</b></div>
-<div style="flex:1;min-width:0"><div class="ti">${esc(e.title)}</div><div class="su">${esc(sub)}</div></div><span class="chip ${cls}">${e.start <= now ? 'läuft' : untilWord(d)}</span></div>`;
-      }).join('') : '<div class="msg">Keine Schultermine in den nächsten Wochen</div>';
+    const tomorrowDay = addDays(now, 1);
+    let dates = [];
+    if (s.dates && Array.isArray(this._cal.dates)) {
+      const until = addDays(startOfDay(now), days);
+      dates = this._cal.dates.filter((e) => e.end > now && e.start < until).sort((a, b) => a.start - b.start);
     }
-    // Morgen
-    let tomorrow = '';
-    if (s.lessons && Array.isArray(this._cal.lessons)) {
-      const t = schoolDay(this._cal.lessons, addDays(now, 1));
-      tomorrow = `<div class="note-box"><b>Morgen</b> ${t ? `${hhmm(t.begin)} bis ${hhmm(t.end)}` : 'keine Schule'}</div>`;
+    const row = (day, ti, sub, chip, cls = '') => `<div class="date"><div class="cal"><span>${WD[day.getDay()].toUpperCase()}</span><b>${day.getDate()}</b></div>
+<div style="flex:1;min-width:0"><div class="ti">${ti}</div>${sub ? `<div class="su">${esc(sub)}</div>` : ''}</div><span class="chip ${cls}">${chip}</span></div>`;
+    if (lessonsOk) {
+      const t = schoolDay(this._cal.lessons, tomorrowDay);
+      const special = dates.filter((e) => dayDiff(e.start, tomorrowDay) === 0);
+      const extra = special.length ? special[0] : null;
+      if (extra) dates = dates.filter((e) => e !== extra);
+      const ti = t ? `Schule ${hhmm(t.begin)} – ${hhmm(t.end)}` : 'keine Schule';
+      rows.push(row(tomorrowDay, esc(extra ? `${extra.title}` : ti), extra ? ti : '', 'morgen', 'warn'));
     }
-    this._set('school', `<div class="hd"><h2>${title}</h2><span class="mu">Stundenplan und Schultermine</span></div>
-<div class="sch"><div class="les">${left}</div><div class="sep"></div><div class="dates"><h2 style="margin-bottom:2px">Termine · nächste ${Math.round(days / 7)} Wochen</h2>${right}<div style="flex:1"></div>${tomorrow}</div></div>`);
+    if (dp) rows.push(`<div class="msg hint">${esc(dp)}</div>`);
+    else if (s.dates && this._cal.dates === undefined) rows.push('<div class="msg">Termine werden geladen …</div>');
+    dates.slice(0, Math.max(0, max - (rows.length ? 1 : 0))).forEach((e) => {
+      const d = Math.max(0, dayDiff(e.start, now));
+      const lastDay = e.allDay ? addDays(e.end, -1) : e.end;
+      const multi = dayDiff(lastDay, e.start) >= 1;
+      const sub = [e.allDay ? (multi ? `bis ${ddmm(lastDay)}` : 'ganztägig') : `${hhmm(e.start)}${e.end > e.start ? `–${hhmm(e.end)}` : ''}`, e.note].filter(Boolean).join(' · ');
+      rows.push(row(e.start, esc(e.title), sub, e.start <= now ? 'läuft' : untilWord(d), d <= 1 ? 'warn' : ''));
+    });
+    if (s.dates && Array.isArray(this._cal.dates) && !dates.length && rows.length <= 1) rows.push('<div class="mu" style="padding:8px 0">Keine Schultermine in den nächsten Wochen</div>');
+    this._set('school', `<div class="hd"><h2>${title}</h2><div class="row" style="gap:6px">${pills.join('')}</div></div>
+<div class="sch"><div class="les">${left}</div><div class="sep"></div><div class="dates">${rows.join('')}</div></div>`);
   }
 
   // ---------- KiTa ----------
@@ -876,7 +874,7 @@ ${done ? '<div class="mu" style="padding:8px 0">Schule für heute vorbei</div>' 
     if (p) { this._set('kita', `<div class="hd"><h2>${title}</h2></div><div class="msg hint">${esc(p)}</div>`); return; }
     if (this._cal.kita === undefined) { this._set('kita', `<div class="hd"><h2>${title}</h2></div><div class="msg">Termine werden geladen …</div>`); return; }
     const now = new Date(); const until = addDays(startOfDay(now), Number(k.days) || 21);
-    const list = this._cal.kita.filter((e) => e.end > now && e.start < until).sort((a, b) => a.start - b.start).slice(0, 2);
+    const list = this._cal.kita.filter((e) => e.end > now && e.start < until).sort((a, b) => a.start - b.start).slice(0, Number(k.max) || 4);
     const rows = list.length ? list.map((e) => {
       const d = Math.max(0, dayDiff(e.start, now));
       const when = d === 0 ? 'Heute' : d === 1 ? 'Morgen' : `${WD[e.start.getDay()]} ${e.start.getDate()}.`;

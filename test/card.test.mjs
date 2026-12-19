@@ -119,16 +119,15 @@ test('Wetter: Temperatur, Aussage, Schirm und Stundenverlauf', async () => {
   el.remove();
 });
 
-test('Schule: Stundenplan mit Beginn, Schluss, Notiz und Terminen', async () => {
+test('Schule: Stundenplan, heute, morgen und Termine in einem Block', async () => {
   const { root, text, el } = await mount();
-  assert.match(text('school'), /Beginn\s*00:01/);
-  assert.match(text('school'), /Schulschluss\s*23:45/);
+  assert.match(text('school'), /Heute 00:01 – 23:45/);
   assert.match(text('school'), /Heft mit/);
   assert.equal(root.querySelectorAll('#school .lesson').length, 2);
   assert.ok(root.getElementById('school').innerHTML.includes('Deutsch &lt;b&gt;'));
   assert.match(text('school'), /Wandertag/);
   assert.match(text('school'), /in 3 Tagen/);
-  assert.match(text('school'), /Morgen 08:00 bis 11:30/);
+  assert.match(text('school'), /Schule 08:00 – 11:30\s*morgen/);
   el.remove();
 });
 
