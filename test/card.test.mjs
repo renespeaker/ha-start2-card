@@ -15,6 +15,7 @@ afterEach(() => {
 
 const CONFIG = {
   waste_calendar: 'calendar.waste',
+  waste_reminder: false, // sonst übernimmt nachmittags die Müll-Erinnerung die Kopfkarte
   route: {
     variants: [
       { name: 'Büro', stops: [{ name: 'Start' }, { name: 'Schule', info: 'Kind', travel: 'sensor.leg_school', usual: 10, arrive_by: '23:59' }, { name: 'Büro', travel: 12, usual: 14 }] },
@@ -293,4 +294,47 @@ test('Einkauf: leere Liste wird ausgeblendet', async () => {
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(el.shadowRoot.getElementById('shopping').style.display, 'none');
   el.remove();
+});
+
+test('KiTa: fester Tagesablauf bleibt draußen, besondere Termine bleiben', () => {
+  const ev = (title, n, h, extra = {}) => mod.parseEvent({ summary: title, start: { dateTime: at(n, h) }, end: { dateTime: at(n, h + 1) }, ...extra });
+  const list = [
+    ev('Freispiel', 0, 9), ev('Freispiel', 1, 9), ev('Freispiel', 2, 9),
+    ev('Turnen', 1, 10, { rrule: 'FREQ=WEEKLY' }),
+    ev('offenes Frühstück', 1, 8),
+    ev('Laternenfest', 2, 17),
+    mod.parseEvent({ summary: 'Schließtag', start: { date: iso(day(4)) }, end: { date: iso(day(5)) } }),
+  ];
+  const left = mod.dropRoutine(list, ['frühstück']).map((e) => e.title);
+  assert.deepEqual(left, ['Laternenfest', 'Schließtag']);
+  assert.equal(mod.dropRoutine(list, [], false).length, list.length);
+});
+
+test('Akkus: Geräte ohne Wert bleiben aus', async () => {
+  const el = document.createElement('ha-start2-card');
+  el.setConfig({ batteries: [{ entity: 'sensor.phone_a', name: 'Handy A' }, { entity: 'sensor.phone_x', name: 'Uhr' }] });
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  hass.states['sensor.phone_x'] = st('unavailable');
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(el.shadowRoot.getElementById('batteries').style.display, 'none');
+});
+
+test('Schule: an einem freien Tag steht der nächste Schultag da', async () => {
+  const el = document.createElement('ha-start2-card');
+  el.setConfig({ school: { name: 'Kind', lessons: 'calendar.lessons' } });
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  hass.callApi = async () => [
+    { summary: 'Mathe', start: { dateTime: at(2, 8) }, end: { dateTime: at(2, 9) } },
+    { summary: 'Kunst', start: { dateTime: at(2, 9) }, end: { dateTime: at(2, 10, 30) } },
+  ];
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 20));
+  const t = el.shadowRoot.getElementById('school').textContent.replace(/\s+/g, ' ');
+  assert.match(t, /Heute frei/);
+  assert.match(t, new RegExp(`${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][day(2).getDay()]} \\d\\d\\.\\d\\d\\. 08:00 – 10:30`));
+  assert.match(t, /Mathe/);
+  assert.match(t, /Kunst/);
 });
