@@ -8,7 +8,7 @@ Eine Home-Assistant-Dashboard-Karte für den ersten Blick am Morgen. Oben steht,
 
 *Vorschau mit ausgedachten Beispieldaten. Personen, Termine und Strecken sind erfunden, die Verkehrskarte ist ein Platzhalter.*
 
-Stand 0.4.0. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.4.1. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 Gelesen wird von links nach rechts: Das Wetter steht links, daneben Schule und KiTa. Aufbau, Kopfkarte und Farben sind dieselben wie in den anderen Wall-Panel-Karten. Grün heißt frei oder voll geladen, Gelb heißt Achtung, Rot heißt Stau oder bald leer, Blau steht nur für Regen.
 
@@ -90,7 +90,7 @@ Alle Angaben sind freiwillig. Was fehlt, zeigt die Karte als kurzen Hinweis an d
 
 **Familie.** Termine aus allen `family`-Kalendern für heute und morgen, jeweils mit dem Namen des Kalenders.
 
-**Ladestand Handys.** Bis zu sechs Akkusensoren in Prozent. Unter 50 % gelb, unter 20 % rot mit dem Hinweis „… vorher laden“.
+**Akkus.** Bis zu acht Akkusensoren in Prozent. Schlank in einer Spalte, ab fünf Geräten in zwei. Unter 50 % gelb, unter 20 % rot mit dem Hinweis „… laden“.
 
 **Diese Woche.** Montag bis Sonntag mit den Schulzeiten aus dem Stundenplan, ganztägigen Schulterminen wie Ferien und dem ersten Termin aus Familie, KiTa oder Schule.
 

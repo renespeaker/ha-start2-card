@@ -139,7 +139,7 @@ test('KiTa, Familie und Ladestand', async () => {
   assert.match(text('family'), /Oma kommt/);
   assert.match(text('family'), /ganzt\.\s*Ausflug/);
   assert.match(text('family'), /Weg fehlt/);
-  assert.match(text('batteries'), /Handy B vorher laden/);
+  assert.match(text('batteries'), /Handy B laden/);
   assert.match(text('batteries'), /82 %/);
   el.remove();
 });

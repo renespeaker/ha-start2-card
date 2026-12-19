@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -323,7 +323,7 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .field h2.warn{color:var(--accent-text)}
 .field h2.bad{color:var(--bad-text)}
 /* Pendeln */
-#route{height:168px;flex:none;gap:10px}
+#route{height:196px;flex:none;gap:10px}
 .prow{display:flex;gap:12px;flex:1;min-height:0}
 .legs{display:grid;gap:12px;flex:1;min-width:0}
 .leg{background:var(--inner);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;min-width:0}
@@ -331,8 +331,8 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .leg .who{font-size:12px;color:var(--muted)}
 .leg .min{font-size:34px;font-weight:800;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .leg .sub{font-size:13px;color:var(--muted)}
-.map{width:300px;flex:none;position:relative;border-radius:10px;overflow:hidden;background:var(--map)}
-.map iframe{position:absolute;left:0;top:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
+.map{width:460px;flex:none;position:relative;border-radius:10px;overflow:hidden;background:var(--map)}
+.map iframe{position:absolute;left:0;top:0;width:154%;height:154%;border:0;transform:scale(.65);transform-origin:0 0;pointer-events:none}
 .map .tag{position:absolute;padding:2px 8px;border-radius:999px;background:var(--card);font-size:11px;font-weight:700;color:var(--text)}
 .map .tag.src{right:8px;bottom:8px;font-weight:400;color:var(--muted)}
 button{font:inherit;cursor:pointer;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:10px}
@@ -343,7 +343,7 @@ button:active{opacity:.7}
 .mid{display:flex;gap:12px;flex:1;min-height:0}
 .lcol{width:360px;flex:none;display:flex;flex-direction:column;gap:12px;min-height:0}
 .rcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;min-height:0}
-#weather{height:300px;flex:none}
+#weather{height:288px;flex:none}
 .hero{display:flex;align-items:center;gap:12px}
 .temp{font-size:52px;font-weight:700;letter-spacing:-2px;line-height:.95;font-variant-numeric:tabular-nums;white-space:nowrap}
 .temp small{font-size:24px;letter-spacing:0;vertical-align:top;margin-left:2px}
@@ -353,7 +353,7 @@ svg.ch{display:block;width:100%;flex:1;min-height:0;overflow:visible}
 svg.ch text{font-family:inherit;font-size:11px;fill:var(--muted)}
 svg.ch .t{fill:var(--text);font-weight:700;font-size:13px}
 svg.ch .p{fill:var(--rain-text);font-weight:700}
-.list .it{display:flex;gap:12px;align-items:center;min-height:38px;border-bottom:1px solid var(--line)}
+.list .it{display:flex;gap:12px;align-items:center;min-height:34px;border-bottom:1px solid var(--line)}
 .list .tm{width:46px;flex:none;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .list .ti{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list h2{margin-top:4px}
@@ -383,13 +383,13 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 .brow{height:150px;flex:none;display:flex;gap:12px}
 #kita{flex:1;gap:4px}
 #kita .tm{width:62px;font-size:13px}
-#batteries{width:400px;flex:none}
-.bats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}
-.bat{display:flex;align-items:center;gap:8px;height:30px;min-width:0}
-.bat .n{font-size:14px;font-weight:600;width:72px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
-.meter{flex:1;height:8px;border-radius:4px;background:var(--inner);overflow:hidden}
+#batteries{width:250px;flex:none;gap:4px}
+.bats{display:grid;grid-template-rows:repeat(4,22px);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px 12px}
+.bat{display:flex;align-items:center;gap:8px;height:22px;min-width:0}
+.bat .n{font-size:13px;font-weight:600;width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.meter{flex:1;height:6px;border-radius:3px;background:var(--inner);overflow:hidden}
 .meter i{display:block;height:100%;border-radius:4px}
-.bat .v{width:40px;text-align:right;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+.bat .v{width:38px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
 /* Woche */
 #week{height:126px;flex:none}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;flex:1;min-height:0}
@@ -891,17 +891,17 @@ ${done ? '<div class="mu" style="padding:8px 0">Schule für heute vorbei</div>' 
 
   _renderBatteries() {
     const c = this._config;
-    if (!c.batteries.length) { this._set('batteries', '<div class="hd"><h2>Ladestand Handys</h2></div><div class="msg">Keine Geräte eingetragen (batteries)</div>'); return; }
+    if (!c.batteries.length) { this._set('batteries', '<div class="hd"><h2>Akkus</h2></div><div class="msg">Keine Geräte eingetragen (batteries)</div>'); return; }
     const items = c.batteries.map((b) => {
       const s = this._state(b.entity); const v = this._number(b.entity);
       return { name: b.name || (s && s.attributes.friendly_name) || b.entity, v, st: batteryState(v), missing: !s };
     });
     const low = items.filter((i) => i.st === 'bad');
-    const chip = low.length ? `<span class="chip bad cut" style="max-width:220px">${esc(low.map((i) => i.name).join(', '))} vorher laden</span>` : '';
+    const chip = low.length ? `<span class="chip bad cut" style="max-width:150px">${esc(low.map((i) => i.name).join(', '))} laden</span>` : '';
     const color = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)', none: 'var(--line)' };
-    const rows = items.slice(0, 6).map((i) => `<div class="bat"><span class="n">${esc(i.name)}</span><div class="meter"><i style="width:${i.v == null ? 0 : Math.max(2, Math.min(100, i.v))}%;background:${color[i.st]}"></i></div>
+    const rows = items.slice(0, 8).map((i) => `<div class="bat"><span class="n">${esc(i.name)}</span><div class="meter"><i style="width:${i.v == null ? 0 : Math.max(2, Math.min(100, i.v))}%;background:${color[i.st]}"></i></div>
 <span class="v"${i.st === 'bad' ? ' style="color:var(--bad-text)"' : ''}>${i.missing ? '<span class="hint" style="font-size:11px">fehlt</span>' : i.v == null ? '–' : `${Math.round(i.v)} %`}</span></div>`).join('');
-    this._set('batteries', `<div class="hd"><h2>Ladestand Handys</h2>${chip}</div><div class="bats">${rows}</div>`);
+    this._set('batteries', `<div class="hd"><h2>Akkus</h2>${chip}</div><div class="bats">${rows}</div>`);
   }
 
   // ---------- Woche ----------
