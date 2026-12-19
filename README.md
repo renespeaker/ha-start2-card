@@ -8,7 +8,7 @@ Eine Home-Assistant-Dashboard-Karte für den ersten Blick am Morgen. Oben steht,
 
 *Vorschau mit ausgedachten Beispieldaten. Personen, Termine und Strecken sind erfunden, die Verkehrskarte ist ein Platzhalter.*
 
-Stand 0.4.12. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.4.13. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 Gelesen wird von links nach rechts: Das Wetter steht links, daneben Schule und KiTa. Aufbau, Kopfkarte und Farben sind dieselben wie in den anderen Wall-Panel-Karten. Grün heißt frei oder voll geladen, Gelb heißt Achtung, Rot heißt Stau oder bald leer, Blau steht nur für Regen.
 
@@ -78,7 +78,7 @@ Alle Angaben sind freiwillig. Was fehlt, zeigt die Karte als kurzen Hinweis an d
 
 ## Die Bereiche
 
-**Kopfkarte.** „Losfahren um 07:30“ wird vom ersten Halt mit `arrive_by` rückwärts gerechnet, mit den aktuellen Fahrzeiten und dem Puffer `buffer` (Minuten, Standard 5). Ist die Zeit schon vorbei, steht dort „Jetzt losfahren“. Das Zeichen ist grün, wenn die Strecke frei ist, gelb ab 3 Minuten Verzögerung und rot ab 10 Minuten oder wenn es zu spät ist. Rechts stehen die nächste Müllabfuhr (am Vortag „heute rausstellen“; am Abholtag ab 12 Uhr schon die nächste) sowie Datum und Uhrzeit. Ab `waste_reminder` (Standard 14:00) am Tag vor der Abholung wird die ganze Kopfkarte zur Erinnerung, etwa „Gelbe Tonne rausstellen“ mit Tonnen-Zeichen; `waste_reminder: false` schaltet das ab. Regnet es oder ist Regen in den nächsten 12 Stunden wahrscheinlich (ab 60 %), steht in der Kopfkarte und beim Wetter der Hinweis `rain_hint` (Standard „Schirm, Jacke, Matschhose“).
+**Kopfkarte.** „Losfahren um 07:30“ wird vom ersten Halt mit `arrive_by` rückwärts gerechnet, mit den aktuellen Fahrzeiten und dem Puffer `buffer` (Minuten, Standard 5). Ist die Zeit schon vorbei, steht dort „Jetzt losfahren“. An freien Tagen (laut Stundenplan keine Schule, ohne Stundenplan Samstag und Sonntag) fährt niemand: Dann steht dort „Guten Tag“ mit „Heute frei“, dem nächsten Familientermin und wann die Schule wieder beginnt, und der Pendelbereich heißt „Fahrzeiten jetzt“ ohne Ankunftszeiten. Das Zeichen ist grün, wenn die Strecke frei ist, gelb ab 3 Minuten Verzögerung und rot ab 10 Minuten oder wenn es zu spät ist. Rechts stehen die nächste Müllabfuhr (am Vortag „heute rausstellen“; am Abholtag ab 12 Uhr schon die nächste) sowie Datum und Uhrzeit. Ab `waste_reminder` (Standard 14:00) am Tag vor der Abholung wird die ganze Kopfkarte zur Erinnerung, etwa „Gelbe Tonne rausstellen“ mit Tonnen-Zeichen; `waste_reminder: false` schaltet das ab. Regnet es oder ist Regen in den nächsten 12 Stunden wahrscheinlich (ab 60 %), steht in der Kopfkarte und beim Wetter der Hinweis `rain_hint` (Standard „Schirm, Jacke, Matschhose“).
 
 **Warnungen (NINA).** Mit der NINA-Integration erscheinen amtliche Warnungen automatisch (`warnings: auto`, oder eine Liste von `binary_sensor.…`, `warnings: false` = aus). Schwere und extreme Warnungen übernehmen die Kopfkarte mit Überschrift, Ende und Absender; leichtere stehen als Hinweis neben dem Titel.
 

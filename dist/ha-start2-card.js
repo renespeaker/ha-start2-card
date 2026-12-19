@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.12';
+const VERSION = '0.4.13';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -656,6 +656,21 @@ class HaStart2Card extends HTMLElement {
     return computeRoute(stops, new Date(), c.route.buffer != null ? Number(c.route.buffer) : 5);
   }
 
+  /**
+   * Freier Tag (Wochenende, Ferien, Feiertag): niemand pendelt. Mit Stundenplan zählt, ob heute Stunden drinstehen,
+   * sonst Samstag und Sonntag. Ergebnis null an Pendeltagen, sonst { next } mit dem Beginn des nächsten Schultags.
+   */
+  _freeDay() {
+    const c = this._config; const now = new Date(); const l = this._cal.lessons;
+    if (c.school && c.school.lessons && Array.isArray(l)) {
+      if (schoolDay(l, now)) return null;
+      for (let d = 1; d <= 9; d++) { const n = schoolDay(l, addDays(now, d)); if (n) return { next: n.begin }; }
+      return { next: null };
+    }
+    if (c.school && c.school.lessons && l === undefined) return null; // Stundenplan lädt noch
+    return now.getDay() % 6 === 0 ? { next: null } : null;
+  }
+
   _todayLessons() {
     const l = this._cal.lessons;
     return Array.isArray(l) ? schoolDay(l, new Date()) : null;
@@ -667,7 +682,15 @@ class HaStart2Card extends HTMLElement {
     const c = this._config; const now = new Date();
     const r = this._route();
     let state = 'none'; let icon = ICON_SUN; let title; const sub = [];
-    if (r && r.complete) {
+    const free = this._freeDay();
+    if (free) {
+      // Freier Tag: kein Losfahren, dafür was heute ansteht und wann die Schule wieder losgeht.
+      title = `Guten ${now.getHours() < 11 ? 'Morgen' : now.getHours() < 18 ? 'Tag' : 'Abend'}`;
+      sub.push('Heute frei');
+      const fam = (Array.isArray(this._cal.family) ? this._cal.family : []).filter((e) => !e.allDay && dayDiff(e.start, now) === 0 && e.end > now).sort((a, b) => a.start - b.start);
+      if (fam.length) sub.push(`${hhmm(fam[0].start)} ${fam[0].title}`);
+      if (free.next) sub.push(`Schule wieder ${dayDiff(free.next, now) === 1 ? 'morgen' : WD_LONG[free.next.getDay()]} ${hhmm(free.next)}`);
+    } else if (r && r.complete) {
       icon = ICON_CAR;
       state = r.late ? 'bad' : r.delay >= 10 ? 'bad' : r.delay >= 3 ? 'warn' : 'good';
       if (r.late) title = 'Jetzt losfahren';
@@ -757,7 +780,9 @@ class HaStart2Card extends HTMLElement {
     const r = this._route();
     const variants = c.route.variants;
     const tabs = variants.length > 1 ? variants.map((x, i) => `<button class="tab${i === this._variant ? ' on' : ''}" data-action="variant" data-i="${i}">${esc(x.name || `Variante ${i + 1}`)}</button>`).join('') : '';
-    const head = r.complete && r.depart ? ` · ab ${esc(r.stops[0].name)} ${hhmm(r.depart)}` : '';
+    const free = this._freeDay();
+    const nd = free && free.next;
+    const head = free ? (nd ? ` · nächster Schultag ${WD[nd.getDay()]} ${ddmm(nd)}` : '') : r.complete && r.depart ? ` · ab ${esc(r.stops[0].name)} ${hhmm(r.depart)}` : '';
     const legs = r.stops.slice(1).map((s) => {
       let chip = '';
       if (s.minutes == null) chip = '<span class="chip bad">keine Daten</span>';
@@ -768,8 +793,8 @@ class HaStart2Card extends HTMLElement {
         else chip = `<span class="chip ${st === 'bad' ? 'bad' : 'warn'}">+${Math.round(s.diff)} min</span>`;
       }
       const subParts = [];
-      if (s.eta) subParts.push(`an ${hhmm(s.eta)}`);
-      if (s.arrive_by) subParts.push(`bis ${s.arrive_by}`);
+      if (s.eta && !free) subParts.push(`an ${hhmm(s.eta)}`);
+      if (s.arrive_by && !free) subParts.push(`bis ${s.arrive_by}`);
       return `<div class="leg"><div class="row" style="gap:8px"><span class="nm cut">${esc(s.name)}</span><span class="who cut">${esc(s.info)}</span><span style="flex:1"></span>${chip}</div>
 <div style="display:flex;align-items:baseline;gap:6px;margin-top:2px"><span class="min">${s.minutes == null ? '–' : Math.round(s.minutes)}</span><span class="mu" style="font-size:14px">min</span></div>
 <div class="sub cut">${esc(subParts.join(' · '))}</div></div>`;
@@ -781,7 +806,7 @@ class HaStart2Card extends HTMLElement {
       map = `<div class="map"><iframe src="${esc(c.map_url)}" title="Verkehrslage" loading="lazy" referrerpolicy="no-referrer" tabindex="-1"></iframe>
 <span class="tag" style="left:8px;top:8px">${esc(word)}</span><span class="tag src">Verkehrslage live</span></div>`;
     }
-    this._set('route', `<div class="hd"><h2>${esc(c.route.title || 'Pendeln heute')}${head}</h2><div class="row" style="gap:6px">${tabs}</div></div>
+    this._set('route', `<div class="hd"><h2>${esc(free ? 'Fahrzeiten jetzt' : c.route.title || 'Pendeln heute')}${head}</h2><div class="row" style="gap:6px">${tabs}</div></div>
 <div class="prow"><div class="legs" style="grid-template-columns:repeat(${Math.max(1, r.stops.length - 1)},minmax(0,1fr))">${legs}</div>${map}</div>`);
   }
 
@@ -944,7 +969,9 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
       if (extra) dates = dates.filter((e) => e !== extra);
       const ti = t ? `Schule ${hhmm(t.begin)} – ${hhmm(t.end)}` : 'keine Schule';
       // Steht morgen schon oben als Stundenplan, braucht es die Zeile nur für einen besonderen Termin.
-      if (ahead !== 1 || extra) tomorrowRow = row(tomorrowDay, esc(extra ? `${extra.title}` : ti), extra ? ti : '', 'morgen', 'warn');
+      // Morgen Wochenende ohne Besonderes: keine eigene Zeile.
+      const weekend = tomorrowDay.getDay() % 6 === 0 && !t && !extra;
+      if ((ahead !== 1 || extra) && !weekend) tomorrowRow = row(tomorrowDay, esc(extra ? `${extra.title}` : ti), extra ? ti : '', 'morgen', 'warn');
     }
     if (dp) rows.push(`<div class="mu hint" style="padding:6px 0">${esc(dp)}</div>`);
     if (kp) rows.push(`<div class="mu hint" style="padding:6px 0">${esc(kp)}</div>`);
