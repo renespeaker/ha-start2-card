@@ -338,3 +338,24 @@ test('Schule: an einem freien Tag steht der nächste Schultag da', async () => {
   assert.match(t, /Mathe/);
   assert.match(t, /Kunst/);
 });
+
+test('freier Tag: Kopfkarte ohne Losfahren, Pendeln als Fahrzeiten jetzt', async () => {
+  const el = document.createElement('ha-start2-card');
+  el.setConfig({ ...CONFIG, waste_calendar: '' });
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  const base = hass.callApi;
+  hass.callApi = async (m, path) => (path.startsWith('calendars/calendar.lessons')
+    ? [{ summary: 'Mathe', start: { dateTime: at(2, 8) }, end: { dateTime: at(2, 9) } }]
+    : base(m, path));
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 20));
+  const top = el.shadowRoot.getElementById('top').textContent.replace(/\s+/g, ' ');
+  const route = el.shadowRoot.getElementById('route').textContent.replace(/\s+/g, ' ');
+  assert.match(top, /Guten (Morgen|Tag|Abend)/);
+  assert.match(top, /Heute frei/);
+  assert.match(top, /Schule wieder \S+ 08:00/);
+  assert.doesNotMatch(top, /Losfahren|Fahrzeit fehlt/);
+  assert.match(route, /Fahrzeiten jetzt · nächster Schultag/);
+  assert.doesNotMatch(route, /bis 23:59/);
+});
