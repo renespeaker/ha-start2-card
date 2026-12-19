@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.14';
+const VERSION = '0.4.15';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -21,7 +21,7 @@ const DEFAULTS = {
   waste_reminder: '14:00', // ab dieser Uhrzeit am Vortag erinnert die Kopfkarte ans Rausstellen; false = aus
   waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
   route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }
-  map_link: 'auto', // Antippen der Karte: Pfad einer Ansicht (z. B. /dashboard-wand/verkehr), 'auto' = Ansicht mit der ha-traffic-card im selben Dashboard, '' = aus
+  map_link: 'auto', // Antippen der Karte: Pfad einer Ansicht (z. B. /dashboard-wand/verkehr), 'auto' = Ansicht mit der Verkehrskarte (traffic-card) suchen, '' = aus
   map_url: '', // Verkehrslage als eingebettete Seite (z. B. verkehr.nrw oder Waze), leer = keine Karte
   school: null, // { name, lessons: calendar.x, dates: calendar.y, days: 28, max: 4 }
   kita: null, // { name, calendar, days: 21, hide: [Wörter], routine: true } – routine: true blendet den Tagesablauf (wiederkehrende Termine) aus
@@ -1154,18 +1154,34 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
     window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
   }
 
-  /** Sucht im aktuellen Dashboard die Ansicht, in der eine ha-traffic-card steckt. */
+  /**
+   * Sucht die Ansicht mit der Verkehrskarte (Typ custom:traffic-card bzw. custom:ha-traffic-card):
+   * zuerst im aktuellen Dashboard, dann in den übrigen Dashboards.
+   */
   async _findTrafficView() {
     const hass = this._hass;
     if (!hass || !hass.callWS) return '';
-    const base = window.location.pathname.split('/')[1] || 'lovelace';
+    const has = (x) => !!x && typeof x === 'object' && (/(^|:)(ha-)?traffic-card$/.test(String(x.type || '')) || Object.values(x).some((v) => (Array.isArray(v) ? v.some(has) : has(v))));
+    const look = async (base) => {
+      try {
+        const cfg = await hass.callWS({ type: 'lovelace/config', url_path: base === 'lovelace' ? null : base });
+        const views = (cfg && cfg.views) || [];
+        const i = views.findIndex(has);
+        return i < 0 ? '' : `/${base}/${views[i].path || i}`;
+      } catch (err) { return ''; }
+    };
+    const here = window.location.pathname.split('/')[1] || 'lovelace';
+    const hit = await look(here);
+    if (hit) return hit;
     try {
-      const cfg = await hass.callWS({ type: 'lovelace/config', url_path: base === 'lovelace' ? null : base });
-      const has = (x) => !!x && typeof x === 'object' && (String(x.type || '').includes('ha-traffic-card') || Object.values(x).some((v) => (Array.isArray(v) ? v.some(has) : has(v))));
-      const views = (cfg && cfg.views) || [];
-      const i = views.findIndex(has);
-      return i < 0 ? '' : `/${base}/${views[i].path || i}`;
-    } catch (err) { return ''; }
+      const list = await hass.callWS({ type: 'lovelace/dashboards/list' });
+      for (const d of [{ url_path: 'lovelace' }, ...(list || [])]) {
+        if (!d.url_path || d.url_path === here) continue;
+        const h = await look(d.url_path);
+        if (h) return h;
+      }
+    } catch (err) { /* nur das aktuelle Dashboard */ }
+    return '';
   }
 }
 

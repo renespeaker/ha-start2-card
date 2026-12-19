@@ -368,7 +368,7 @@ test('Verkehrskarte: Antippen springt zur Ansicht mit der ha-traffic-card', asyn
   const hass = fakeHass([]);
   let asked;
   hass.callWS = async (msg) => {
-    if (msg.type === 'lovelace/config') { asked = msg.url_path; return { views: [{ path: 'start', cards: [{ type: 'custom:ha-start2-card' }] }, { path: 'verkehr', sections: [{ cards: [{ type: 'custom:ha-traffic-card' }] }] }] }; }
+    if (msg.type === 'lovelace/config') { asked = msg.url_path; return { views: [{ path: 'start', cards: [{ type: 'custom:ha-start2-card' }] }, { path: 'verkehr', sections: [{ cards: [{ type: 'custom:traffic-card' }] }] }] }; }
     return { items: [] };
   };
   el.hass = hass;
