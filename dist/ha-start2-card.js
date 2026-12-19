@@ -1,11 +1,12 @@
 /*
- * ha-start2-card – Startseite fürs Wandpanel (Home Assistant).
- * Eine Datei, kein Build-Schritt. Version siehe VERSION.
+ * ha-start2-card – Startkarte fürs Wandpanel (Home Assistant).
+ * Das, worauf die Familie morgens zuerst schaut: Losfahren, Pendeln, Wetter, Schule, KiTa,
+ * Familienkalender, Ladestände und die Woche. Eine Datei, kein Build-Schritt.
  *
- * Die Karte ist auf 1280 × 1024 entworfen und wird als Ganzes auf die
- * tatsächlich verfügbare Fläche skaliert, damit nichts abgeschnitten wird.
+ * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
+ * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -14,45 +15,38 @@ const DEFAULTS = {
   height: 'calc(100vh - var(--header-height, 56px))',
   weather: 'weather.forecast_home',
   sun: 'sun.sun',
-  persons: [], // [{ entity, key, color, name }]
-  home_status: [], // [{ entity, name }] – „on“ zählt als offen
-  camera: '',
-  camera_name: 'Haustür',
-  door_button: '',
-  night_button: '',
-  covers: [], // [{ entity, name }]
-  cover_note: '',
-  batteries: [], // [{ entity, name, key, color }]
-  calendars: [], // [{ entity, key, color, name }]
-  lanes: null, // [{ key, name, color }] – sonst aus den Kalendern mit Namen
-  day_start: 6,
-  day_end: 22,
-  route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }
-  shopping: '',
-  shopping_path: '/todo',
-  shopping_max: 8,
-  waste_calendar: '', // Kalender der Müllabfuhr; daraus liest die Karte die nächsten Abholungen
+  waste_calendar: '', // Kalender der Müllabfuhr
   waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
-  events: [], // [{ entity, name }]
+  route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }
+  map_url: '', // Verkehrslage als eingebettete Seite (z. B. verkehr.nrw oder Waze), leer = keine Karte
+  school: null, // { name, lessons: calendar.x, dates: calendar.y, days: 28, max: 4 }
+  kita: null, // { name, calendar, days: 21 }
+  family: [], // [{ entity, name }] – Familienkalender, heute und morgen
+  batteries: [], // [{ entity, name }]
 };
-const LISTS = ['persons', 'home_status', 'covers', 'batteries', 'calendars', 'waste', 'events'];
+const LISTS = ['waste', 'family', 'batteries'];
 
 const CONDITIONS = {
-  'clear-night': 'Klar', cloudy: 'Bedeckt', exceptional: 'Ausnahmewetter', fog: 'Nebel', hail: 'Hagel',
-  lightning: 'Gewitter', 'lightning-rainy': 'Gewitter', partlycloudy: 'Wolkig', pouring: 'Starkregen',
-  rainy: 'Regen', snowy: 'Schnee', 'snowy-rainy': 'Schneeregen', sunny: 'Sonnig', windy: 'Windig',
-  'windy-variant': 'Windig',
+  'clear-night': 'Klar', cloudy: 'Bewölkt', exceptional: 'Ungewöhnlich', fog: 'Nebel', hail: 'Hagel',
+  lightning: 'Gewitter', 'lightning-rainy': 'Gewitter mit Regen', partlycloudy: 'Teils bewölkt',
+  pouring: 'Starkregen', rainy: 'Regen', snowy: 'Schnee', 'snowy-rainy': 'Schneeregen', sunny: 'Sonnig',
+  windy: 'Windig', 'windy-variant': 'Windig',
 };
-const COVER_STATES = { open: 'Offen', closed: 'Geschlossen', opening: 'Öffnet', closing: 'Schließt' };
-const WEEKDAYS = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
+const WET_CONDITIONS = ['rainy', 'pouring', 'snowy', 'snowy-rainy', 'hail', 'lightning-rainy'];
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const WD_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const BAD_STATES = ['unavailable', 'unknown', ''];
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = (n) => String(n).padStart(2, '0');
 const hhmm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const ddmm = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.`;
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const de = (n, digits = 2) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: digits });
+const dayDiff = (a, b) => Math.round((startOfDay(a) - startOfDay(b)) / 86400000);
+const fmtNum = (v, digits = 0) => (v == null || Number.isNaN(Number(v)) ? '–'
+  : Number(v).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+const num = (v) => { const n = Number(v); return v === null || v === undefined || v === '' || Number.isNaN(n) ? null : n; };
 
 function isoWeek(date) {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
@@ -62,8 +56,8 @@ function isoWeek(date) {
   return Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
 }
 
-/** Kalendereintrag aus der HA-API in {start, end, allDay} umrechnen (lokale Zeit). */
-function parseEvent(raw, cal) {
+/** Kalendereintrag aus der HA-API in {title, note, start, end, allDay} umrechnen (lokale Zeit). */
+function parseEvent(raw, cal = {}) {
   const part = (p) => {
     if (!p) return null;
     if (p.dateTime) return { d: new Date(p.dateTime), allDay: false };
@@ -74,8 +68,8 @@ function parseEvent(raw, cal) {
   const s = part(raw.start); const e = part(raw.end);
   if (!s) return null;
   return {
-    title: raw.summary || '(ohne Titel)', info: raw.location || '', start: s.d,
-    end: e ? e.d : s.d, allDay: s.allDay, key: cal.key || '', color: cal.color || '#B8C2CC',
+    title: raw.summary || '(ohne Titel)', note: raw.description || raw.location || '', start: s.d,
+    end: e ? e.d : s.d, allDay: s.allDay, who: cal.name || '',
   };
 }
 
@@ -87,14 +81,21 @@ function eventsForDay(events, day) {
     .sort((a, b) => (b.allDay - a.allDay) || (a.start - b.start) || a.title.localeCompare(b.title));
 }
 
-/** Lage eines Termins im Tagesband als Anteil 0..1; null, wenn er außerhalb liegt. */
-function laneBlock(ev, day, startHour, endHour) {
-  const from = new Date(startOfDay(day).getTime() + startHour * 3600000);
-  const span = (endHour - startHour) * 3600000;
-  const a = Math.max(ev.start - from, 0); const b = Math.min(ev.end - from, span);
-  if (b <= 0 || a >= span || b <= a) return null;
-  return { left: a / span, width: (b - a) / span };
+/** Stundenplan eines Tages: Stunden mit Uhrzeit, Beginn und Schluss. null, wenn keine Schule ist. */
+function schoolDay(events, day) {
+  const lessons = eventsForDay(events, day).filter((e) => !e.allDay).sort((a, b) => a.start - b.start);
+  if (!lessons.length) return null;
+  return { lessons, begin: lessons[0].start, end: new Date(Math.max(...lessons.map((l) => +l.end))) };
 }
+
+/** Abstand in Tagen als Wort: heute, morgen, in 3 Tagen, in 2 Wochen. */
+function untilWord(days) {
+  if (days <= 0) return 'heute';
+  if (days === 1) return 'morgen';
+  if (days < 14) return `in ${days} Tagen`;
+  return `in ${Math.round(days / 7)} Wochen`;
+}
+const dayWord = (n) => (n === 0 ? 'heute' : n === 1 ? 'morgen' : n === 2 ? 'übermorgen' : `in ${n} Tagen`);
 
 /**
  * Tage bis zur Abholung aus einem Müll-Sensor lesen: Attribut daysTo, eine Zahl, ein Datum
@@ -119,16 +120,13 @@ function wasteDays(state, attributes, now) {
   return null;
 }
 
-const dayWord = (n) => (n === 0 ? 'heute' : n === 1 ? 'morgen' : n === 2 ? 'übermorgen' : `in ${n} Tagen`);
-
 /**
  * Pendelroute durchrechnen.
  * stops[i].minutes = Fahrzeit vom vorigen Halt (null = unbekannt), .usual = übliche Fahrzeit,
  * .stay = Aufenthalt am Halt, .arrive_by = "HH:MM" (der erste Halt damit bestimmt die Abfahrt).
- * Ergebnis: Abfahrt, Ankunftszeiten, Gesamtdauer, Verzögerung, ob schon zu spät.
  */
 function computeRoute(stops, now, buffer = 5) {
-  const out = { depart: null, late: false, total: null, delay: 0, anchor: -1, complete: true, stops: [] };
+  const out = { depart: null, late: false, tomorrow: false, total: null, delay: 0, anchor: -1, complete: true, stops: [] };
   if (!stops.length) return out;
   const anchor = stops.findIndex((s, i) => i > 0 && /^\d{1,2}:\d{2}$/.test(s.arrive_by || ''));
   let depart = new Date(now);
@@ -142,7 +140,7 @@ function computeRoute(stops, now, buffer = 5) {
       const [h, m] = stops[anchor].arrive_by.split(':').map(Number);
       const deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m);
       const planned = new Date(deadline.getTime() - (before + buffer) * 60000);
-      if (now >= deadline) depart = new Date(planned.getTime() + 86400000); // heute vorbei: Plan für morgen
+      if (now >= deadline) { depart = new Date(planned.getTime() + 86400000); out.tomorrow = true; } // heute vorbei: Plan für morgen
       else if (now > planned) out.late = true; // Abfahrtszeit verpasst: ab jetzt rechnen
       else depart = planned;
       out.anchor = anchor;
@@ -155,7 +153,8 @@ function computeRoute(stops, now, buffer = 5) {
       if (s.minutes == null) ok = false;
       else { t += s.minutes * 60000; total += s.minutes; if (s.usual != null && s.minutes > s.usual) out.delay += s.minutes - s.usual; }
     }
-    out.stops.push({ ...s, eta: ok ? new Date(t) : null, slow: s.usual != null && s.minutes != null ? Math.max(0, s.minutes - s.usual) : 0 });
+    const diff = s.usual != null && s.minutes != null ? s.minutes - s.usual : null;
+    out.stops.push({ ...s, eta: ok ? new Date(t) : null, diff, slow: diff != null ? Math.max(0, diff) : 0 });
     if (ok && s.stay && i > 0 && i < stops.length - 1) { t += s.stay * 60000; total += s.stay; }
   });
   out.complete = ok; out.total = ok ? total : null;
@@ -163,94 +162,256 @@ function computeRoute(stops, now, buffer = 5) {
   return out;
 }
 
+/** Zustand einer Strecke: good (frei), warn (zäh, ab 3 min), bad (Stau, ab 10 min), none (kein Vergleich). */
+function legState(diff) {
+  if (diff == null) return 'none';
+  if (diff >= 10) return 'bad';
+  if (diff >= 3) return 'warn';
+  return 'good';
+}
+
+/** Batteriestand → Zustand. */
+const batteryState = (v) => (v == null ? 'none' : v < 20 ? 'bad' : v < 50 ? 'warn' : 'good');
+
+// ---------- Wetter: dieselbe Aussage und dieselben Symbole wie ha-weather-card ----------
+
+const WET_HOURLY_MM = 0.1;
+function normHourly(hourly) {
+  return (hourly || [])
+    .map((h) => ({ t: new Date(h.datetime).getTime(), mm: Number(h.precipitation) || 0, cond: h.condition, temp: num(h.temperature), prob: num(h.precipitation_probability) }))
+    .filter((h) => !Number.isNaN(h.t))
+    .sort((a, b) => a.t - b.t);
+}
+function precipWord(cond) {
+  if (cond === 'snowy') return 'Schnee';
+  if (cond === 'snowy-rainy') return 'Schneeregen';
+  if (cond === 'hail') return 'Hagel';
+  return 'Regen';
+}
+const isWet = (h) => h.mm >= WET_HOURLY_MM || (h.mm === 0 && h.prob != null && h.prob >= 50 && WET_CONDITIONS.includes(h.cond));
+
+/** Aussagesatz fürs Wetter aus der Stundenvorhersage (wie ha-weather-card, ohne Radar). */
+function weatherHeadline(now, hourly, conditionNow) {
+  const t0 = now.getTime();
+  const hrs = normHourly(hourly);
+  const current = hrs.find((h) => h.t <= t0 && h.t + 3600000 > t0);
+  const later = hrs.filter((h) => h.t > t0 && h.t <= t0 + 24 * 3600000);
+  const wetNow = current ? isWet(current) || WET_CONDITIONS.includes(conditionNow) : WET_CONDITIONS.includes(conditionNow);
+  if (wetNow) {
+    const word = precipWord(current ? current.cond : conditionNow);
+    const dry = later.find((h) => !isWet(h));
+    return dry ? `${word} bis ca. ${hhmm(new Date(dry.t))}, danach trocken` : `${word} hält an`;
+  }
+  const wet = later.find(isWet);
+  if (wet) return `${precipWord(wet.cond)} ab ca. ${new Date(wet.t).getHours()} Uhr, bis dahin trocken`;
+  return now.getHours() < 15 ? 'Heute trocken' : 'Trocken bis morgen';
+}
+
+/** Schirm nötig, wenn in den nächsten 12 Stunden eine nasse Stunde kommt. */
+function needUmbrella(now, hourly) {
+  const t0 = now.getTime();
+  return normHourly(hourly).some((h) => h.t + 3600000 > t0 && h.t <= t0 + 12 * 3600000 && isWet(h));
+}
+
+const CLOUD = 'M18 50h30a11 11 0 0 0 1-22 15 15 0 0 0-29-3 12.5 12.5 0 0 0-2 25z';
+const sunG = (cx, cy, r) => {
+  const rays = Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4;
+    const p = (k) => [cx + Math.cos(a) * r * k, cy + Math.sin(a) * r * k].map((v) => v.toFixed(1)).join(' ');
+    return `M${p(1.45)}L${p(1.95)}`;
+  }).join('');
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--sun)"/><path d="${rays}" stroke="var(--sun)" stroke-width="${(r / 3.4).toFixed(1)}" stroke-linecap="round"/>`;
+};
+const moonG = (cx, cy, r) => `<path d="M${cx + r * 0.35} ${cy - r}a${r} ${r} 0 1 0 ${r * 0.65} ${r * 1.55}A${r * 0.85} ${r * 0.85} 0 0 1 ${cx + r * 0.35} ${cy - r}z" fill="var(--moon)"/>`;
+const cloudG = (dark, dy = 0) => `<path d="${CLOUD}" transform="translate(0 ${dy})" fill="var(${dark ? '--cloud-dark' : '--cloud'})"/>`;
+const drops = (n) => (n === 3 ? [22, 33, 44] : [18, 26, 34, 42, 50]).map((x) => `<path d="M${x} 48l-3 9" stroke="var(--rain)" stroke-width="3.2" stroke-linecap="round"/>`).join('');
+const flakes = (xs) => xs.map((x, i) => `<circle cx="${x}" cy="${i % 2 ? 57 : 52}" r="2.8" fill="var(--snow)" stroke="var(--cloud-dark)" stroke-width=".8"/>`).join('');
+const bolt = '<path d="M34 40l-7 12h6l-3 10 10-14h-6l4-8z" fill="var(--sun)"/>';
+
+/** Wettersymbol, gleiche Zeichnung wie in ha-weather-card. */
+function wxIcon(cond, size = 48) {
+  let g;
+  switch (cond) {
+    case 'sunny': g = sunG(32, 32, 12); break;
+    case 'clear-night': g = moonG(30, 32, 16); break;
+    case 'partlycloudy': g = `${sunG(24, 24, 9)}${cloudG(false, 6)}`; break;
+    case 'cloudy': g = `<path d="${CLOUD}" transform="translate(8 -8) scale(.8)" fill="var(--cloud-dark)"/>${cloudG(false, 4)}`; break;
+    case 'rainy': g = `${cloudG(true, -6)}${drops(3)}`; break;
+    case 'pouring': g = `${cloudG(true, -6)}${drops(5)}`; break;
+    case 'snowy': g = `${cloudG(false, -6)}${flakes([22, 33, 44])}`; break;
+    case 'snowy-rainy': g = `${cloudG(true, -6)}<path d="M24 48l-3 9M44 48l-3 9" stroke="var(--rain)" stroke-width="3.2" stroke-linecap="round"/>${flakes([33])}`; break;
+    case 'hail': g = `${cloudG(true, -6)}${[22, 33, 44].map((x, i) => `<circle cx="${x}" cy="${i % 2 ? 56 : 52}" r="3" fill="var(--snow)" stroke="var(--rain)" stroke-width="1.4"/>`).join('')}`; break;
+    case 'lightning': g = `${cloudG(true, -6)}${bolt}`; break;
+    case 'lightning-rainy': g = `${cloudG(true, -6)}${bolt}<path d="M20 48l-3 9M47 48l-3 9" stroke="var(--rain)" stroke-width="3.2" stroke-linecap="round"/>`; break;
+    case 'fog': g = `${cloudG(false, -8)}<path d="M14 48h36M20 55h30" stroke="var(--cloud-dark)" stroke-width="3.4" stroke-linecap="round"/>`; break;
+    case 'windy':
+    case 'windy-variant': g = '<path d="M8 26h30a7 7 0 1 0-7-7M8 36h40a7 7 0 1 1-7 7M8 46h22" fill="none" stroke="var(--cloud-dark)" stroke-width="4" stroke-linecap="round"/>'; break;
+    case 'exceptional': g = '<path d="M32 10l24 42H8z" fill="var(--accent)"/><path d="M32 26v12M32 44v1" stroke="#0F1418" stroke-width="4" stroke-linecap="round"/>'; break;
+    default: g = cloudG(false, 0);
+  }
+  return `<svg class="wx" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${g}</svg>`;
+}
+
+// Farbe zu einer Temperatur, für die Temperaturkurve (wie ha-weather-card).
+const TSTOPS = [[-10, [76, 126, 243]], [0, [108, 182, 255]], [8, [95, 196, 170]], [16, [242, 181, 68]], [25, [240, 138, 60]], [35, [214, 69, 69]]];
+function tempColor(t) {
+  const v = Number(t);
+  if (Number.isNaN(v)) return 'rgb(150,160,170)';
+  if (v <= TSTOPS[0][0]) return `rgb(${TSTOPS[0][1].join(',')})`;
+  for (let i = 1; i < TSTOPS.length; i++) {
+    const [t1, c1] = TSTOPS[i]; const [t0, c0] = TSTOPS[i - 1];
+    if (v <= t1) { const k = (v - t0) / (t1 - t0); return `rgb(${c0.map((c, j) => Math.round(c + (c1[j] - c) * k)).join(',')})`; }
+  }
+  return `rgb(${TSTOPS[TSTOPS.length - 1][1].join(',')})`;
+}
+
+// Glatte Kurve durch Punkte (Catmull-Rom als Bézier).
+function smooth(pts) {
+  if (pts.length < 2) return '';
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i]; const p1 = pts[i]; const p2 = pts[i + 1]; const p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+// ---------- Aussehen ----------
+
 const STYLE = `
 :host{display:block;position:relative;overflow:hidden;box-sizing:border-box;font-family:Inter,Roboto,system-ui,sans-serif;background:var(--bg);
   --bg:#F2F4F6;--card:#FFFFFF;--inner:#EEF1F4;--line:#D9DFE5;--text:#16202A;--muted:#55626E;--border:#B5C0CA;
-  --accent:#F2B544;--accent-soft:#FFF4D6;--accent-text:#8A5800;--on-accent:#0F1418;--link:#0B63C5;--good:#1E9E7A;--warn:#C98A00;--bad:#D64545;--cam:#DDE3E8;--rain:#6CB6FF}
+  --accent:#F2B544;--accent-soft:#FFF4D6;--accent-text:#8A5800;--on-accent:#0F1418;--good:#1E9E7A;--good-soft:rgba(30,158,122,.14);--good-text:#126B53;
+  --warn:#C98A00;--bad:#D64545;--bad-soft:#FDE7E7;--bad-text:#B42F2F;
+  --rain:#3D8FE6;--rain-text:#2A73C2;--temp:#E07B39;--sun:#F2B544;--moon:#B9C3CD;--cloud:#CBD3DB;--cloud-dark:#97A4B1;--snow:#FFFFFF;--map:#E6EBEF}
 :host([data-theme="dark"]){--bg:#0F1418;--card:#182028;--inner:#1F2933;--line:#26313B;--text:#E8EEF2;--muted:#9AA8B4;--border:#33414D;
-  --accent-soft:#3A2F12;--accent-text:#F2B544;--link:#6CB6FF;--good:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B;--cam:#0A0E11}
+  --accent-soft:#3A2F12;--accent-text:#F2B544;--good:#5FD4B1;--good-soft:rgba(95,212,177,.16);--good-text:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B;--bad-soft:rgba(255,107,107,.16);--bad-text:#FF8A8A;
+  --rain:#6CB6FF;--rain-text:#6CB6FF;--temp:#FF9F5A;--moon:#E8EEF2;--cloud:#8896A3;--cloud-dark:#5E6B77;--snow:#E8EEF2;--map:#141B21}
 *{box-sizing:border-box}
 .stage{position:absolute;left:0;top:0;width:${DESIGN_W}px;height:${DESIGN_H}px;transform-origin:0 0;padding:16px;display:flex;flex-direction:column;gap:12px;
   background:var(--bg);color:var(--text);font-size:13px;line-height:1.3}
-header{display:flex;align-items:center;gap:16px;height:56px;flex:none;white-space:nowrap}
-.clock{font-size:52px;font-weight:700;letter-spacing:-2px;line-height:1;font-variant-numeric:tabular-nums}
-.pill{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--card);border-radius:10px}
-.pill.soon{background:var(--accent);color:var(--on-accent)}
-.pill.today{background:var(--bad);color:#fff}
-.pill.soon .mu,.pill.today .mu{color:inherit}
-.person{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;background:var(--card);border-radius:999px}
-.avatar{flex:none;width:30px;height:30px;border-radius:50%;color:#0F1418;font-weight:700;display:flex;align-items:center;justify-content:center;background-size:cover;background-position:center}
-.spacer{flex:1}
+.card{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;overflow:hidden}
+h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;min-width:0}
+.hd .mu{font-size:12px;white-space:nowrap}
 .mu{color:var(--muted)}
-.s{font-size:11px}
 .num{font-weight:700;font-variant-numeric:tabular-nums}
-.card{background:var(--card);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0;flex:none}
-.card.grow{flex:1;min-height:0;overflow:hidden}
-h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
-.row{display:flex;align-items:center;gap:8px;min-width:0}
-.sb{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0}
 .cut{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chip{flex:none;width:18px;height:18px;border-radius:50%;color:#0F1418;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
-.tile{background:var(--inner);border-radius:8px;padding:6px 8px;min-width:0}
+.grow{flex:1;min-height:0}
+.row{display:flex;align-items:center;gap:12px;min-width:0}
+.msg{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);text-align:center}
+.chip{display:inline-flex;align-items:center;flex:none;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--inner);color:var(--muted)}
+.chip.warn{background:var(--accent-soft);color:var(--accent-text)}
+.chip.good{background:var(--good-soft);color:var(--good-text)}
+.chip.bad{background:var(--bad-soft);color:var(--bad-text)}
+.chip.plain{background:var(--card);color:var(--text)}
 .hint{color:var(--bad)}
-.axis{position:relative;margin-left:64px;height:14px;font-size:11px;color:var(--muted)}
-.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
-.axis span:first-child{transform:none}
-.axis span.end{transform:translateX(-100%)}
-.lanes{position:relative;display:flex;flex-direction:column;gap:4px}
-.lane{display:flex;align-items:center}
-.lane .who{width:64px;display:flex;align-items:center;gap:6px;font-weight:600}
-.track{position:relative;flex:1;height:26px;border-radius:6px;background:var(--inner)}
-.blk{position:absolute;top:2px;bottom:2px;border-radius:5px;color:#0F1418;padding:0 6px;font-size:11px;font-weight:600;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.now{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--bad)}
-.allday{padding:0 8px;border-radius:999px;background:var(--accent-soft);font-size:11px}
-.stops{display:grid}
-.stop{min-width:0;padding-right:10px}
-.seg{height:15px;padding-left:22px;font-size:11px}
-.dotline{display:flex;align-items:center;height:14px}
-.dot{flex:none;width:14px;height:14px;border-radius:50%;border:3px solid var(--text);background:var(--card)}
-.bar{flex:1;height:4px;margin-right:-10px}
-.cols{flex:1;min-height:0;overflow:hidden;display:grid;gap:12px}
-.col{display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}
-.cam{position:relative;flex:1;min-height:110px;border-radius:8px;background:var(--cam);border:1px solid var(--line);overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--muted)}
-.cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.live{position:absolute;left:8px;top:8px;z-index:1;display:flex;align-items:center;gap:5px;padding:2px 7px;background:var(--card);color:var(--text);border-radius:999px;font-size:11px}
-.live i{width:7px;height:7px;border-radius:50%;background:var(--bad)}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+/* Kopfkarte: überall gleich – 112 px, 64-px-Zeichen, Titel 30 px, Unterzeile 14 px, rechts ein Feld in --inner */
+#top{height:112px;flex:none;flex-direction:row;align-items:center;gap:20px;padding:0 20px}
+.sign{width:64px;height:64px;border-radius:14px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--inner);color:var(--muted)}
+.sign.good{background:var(--good-soft);color:var(--good)}
+.sign.warn{background:var(--accent-soft);color:var(--warn)}
+.sign.bad{background:var(--bad-soft);color:var(--bad)}
+.ttl{font-size:30px;font-weight:800;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.subl{font-size:14px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.field{height:80px;flex:none;background:var(--inner);border-radius:12px;padding:0 18px;display:flex;align-items:center;gap:18px}
+.field .vr{width:1px;align-self:stretch;margin:14px 0;background:var(--line)}
+.field .big{font-size:20px;font-weight:800;margin-top:4px;white-space:nowrap}
+.field .clock{font-size:30px;font-weight:800;line-height:1.05;margin-top:2px;font-variant-numeric:tabular-nums}
+.field h2.warn{color:var(--accent-text)}
+.field h2.bad{color:var(--bad-text)}
+/* Pendeln */
+#route{height:168px;flex:none;gap:10px}
+.prow{display:flex;gap:12px;flex:1;min-height:0}
+.legs{display:grid;gap:12px;flex:1;min-width:0}
+.leg{background:var(--inner);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;min-width:0}
+.leg .nm{font-size:15px;font-weight:600}
+.leg .who{font-size:12px;color:var(--muted)}
+.leg .min{font-size:34px;font-weight:800;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.leg .sub{font-size:13px;color:var(--muted)}
+.map{width:300px;flex:none;position:relative;border-radius:10px;overflow:hidden;background:var(--map)}
+.map iframe{position:absolute;left:0;top:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
+.map .tag{position:absolute;padding:2px 8px;border-radius:999px;background:var(--card);font-size:11px;font-weight:700;color:var(--text)}
+.map .tag.src{right:8px;bottom:8px;font-weight:400;color:var(--muted)}
 button{font:inherit;cursor:pointer;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:10px}
-button.big{height:46px;font-size:14px;font-weight:600}
-button.primary{background:var(--accent);color:var(--on-accent);border:0;font-weight:700}
-button.armed{background:var(--bad);color:#fff}
-button.sq{width:46px;height:44px;display:flex;align-items:center;justify-content:center}
-button.tab{height:44px;padding:0 16px;border-radius:999px;font-weight:600}
-button.tab.on{border:0;background:var(--text);color:var(--card)}
+button.tab{height:28px;padding:0 12px;border-radius:999px;font-weight:600;font-size:12px}
+button.tab.on{border-color:var(--text);background:var(--text);color:var(--card)}
 button:active{opacity:.7}
-.meter{flex:1;height:6px;border-radius:3px;background:var(--line);position:relative;overflow:hidden}
-.meter i{position:absolute;top:0;bottom:0;border-radius:3px}
-.hours{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;height:92px}
-.hours div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px}
-.hours i{display:block;width:100%;border-radius:3px;background:var(--rain)}
-.count{padding:0 8px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-weight:700}
-.shop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
-a.more{display:flex;align-items:center;min-height:44px;font-weight:600;text-decoration:none;color:var(--link);cursor:pointer}
+/* Mitte */
+.mid{display:flex;gap:12px;flex:1;min-height:0}
+.lcol{width:360px;flex:none;display:flex;flex-direction:column;gap:12px;min-height:0}
+.rcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;min-height:0}
+#weather{height:300px;flex:none}
+.hero{display:flex;align-items:center;gap:12px}
+.temp{font-size:52px;font-weight:700;letter-spacing:-2px;line-height:.95;font-variant-numeric:tabular-nums;white-space:nowrap}
+.temp small{font-size:24px;letter-spacing:0;vertical-align:top;margin-left:2px}
+.hero .vr{align-self:stretch;width:1px;background:var(--line);flex:none}
+.hl{font-size:18px;font-weight:700;line-height:1.15;letter-spacing:-.3px}
+svg.ch{display:block;width:100%;flex:1;min-height:0;overflow:visible}
+svg.ch text{font-family:inherit;font-size:11px;fill:var(--muted)}
+svg.ch .t{fill:var(--text);font-weight:700;font-size:13px}
+svg.ch .p{fill:var(--rain-text);font-weight:700}
+.list .it{display:flex;gap:12px;align-items:center;min-height:38px;border-bottom:1px solid var(--line)}
+.list .tm{width:46px;flex:none;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.list .ti{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list h2{margin-top:4px}
+#school{flex:1}
+.sch{display:flex;gap:16px;flex:1;min-height:0}
+.les{width:400px;flex:none;display:flex;flex-direction:column}
+.boxes{display:flex;gap:10px}
+.box{flex:1;background:var(--inner);border-radius:10px;padding:8px 14px}
+.box.warn{background:var(--accent-soft)}
+.box.warn h2{color:var(--accent-text)}
+.box .v{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.lesson{display:flex;align-items:center;gap:12px;height:40px;border-bottom:1px solid var(--line);flex:none}
+.nr{width:30px;height:30px;border-radius:8px;background:var(--inner);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none}
+.nr.warn{background:var(--accent-soft);color:var(--accent-text)}
+.lesson .f{font-size:15px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lesson .note{font-size:13px;font-weight:600;color:var(--accent-text);max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lesson .t{width:86px;text-align:right;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.sep{width:1px;background:var(--line);flex:none}
+.dates{flex:1;min-width:0;display:flex;flex-direction:column}
+.date{display:flex;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.cal{width:40px;height:40px;border-radius:10px;background:var(--inner);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
+.cal span{font-size:10px;font-weight:700;color:var(--muted);line-height:1}
+.cal b{font-size:16px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.date .ti{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.date .su{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-box{background:var(--inner);border-radius:10px;padding:9px 14px;font-size:13px}
+.brow{height:150px;flex:none;display:flex;gap:12px}
+#kita{flex:1;gap:4px}
+#kita .tm{width:62px;font-size:13px}
+#batteries{width:400px;flex:none}
+.bats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}
+.bat{display:flex;align-items:center;gap:8px;height:30px;min-width:0}
+.bat .n{font-size:14px;font-weight:600;width:72px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.meter{flex:1;height:8px;border-radius:4px;background:var(--inner);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:4px}
+.bat .v{width:40px;text-align:right;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+/* Woche */
+#week{height:126px;flex:none}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;flex:1;min-height:0}
+.day{border-radius:10px;padding:8px 12px;background:var(--inner);border:2px solid transparent;display:flex;flex-direction:column;gap:2px;min-width:0}
+.day.today{background:var(--accent-soft);border-color:var(--accent)}
+.day b{font-size:13px}
+.day .s{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day .e{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `;
 
-const ICON_UP = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
-const ICON_DOWN = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+const ICON_CAR = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M5 12h14"/><circle cx="8" cy="15" r="1"/><circle cx="16" cy="15" r="1"/><path d="M6 17v2M18 17v2"/></svg>';
+const ICON_SUN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 
 class HaStart2Card extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
-    this._events = null; // null = noch nicht geladen
-    this._wasteCal = null;
-    this._todo = null;
-    this._daily = [];
-    this._hourly = [];
+    this._cal = {}; // Kalenderdaten je Bereich: null = lädt, 'missing' | 'error', sonst Liste
+    this._hourly = null;
     this._sig = {};
     this._timers = [];
     this._unsubs = [];
-    this._armed = false;
     this._variant = 0;
     this.shadowRoot.addEventListener('click', (ev) => this._onClick(ev));
   }
@@ -265,10 +426,11 @@ class HaStart2Card extends HTMLElement {
       if (!Array.isArray(c.route.variants) || !c.route.variants.length) throw new Error('"route.variants" muss eine Liste mit mindestens einem Eintrag sein');
       for (const v of c.route.variants) if (!Array.isArray(v.stops) || v.stops.length < 2) throw new Error('Jede Routen-Variante braucht mindestens zwei Halte unter "stops"');
     }
-    c.day_start = Math.min(Math.max(Number(c.day_start) || 0, 0), 22);
-    c.day_end = Math.min(Math.max(Number(c.day_end) || 24, c.day_start + 2), 24);
+    if (c.school && typeof c.school !== 'object') throw new Error('"school" muss ein Block mit lessons und dates sein');
+    if (c.kita && typeof c.kita !== 'object') throw new Error('"kita" muss ein Block mit calendar sein');
+    c.family = c.family.map((f) => (typeof f === 'string' ? { entity: f } : f));
     this._config = c;
-    this._built = false; this._sig = {}; this._camToken = null;
+    this._built = false; this._sig = {};
     try { this._variant = Number(localStorage.getItem('ha-start2-card.variant')) || 0; } catch (err) { this._variant = 0; }
     if (!c.route || this._variant >= c.route.variants.length) this._variant = 0;
     if (this._hass) this._update();
@@ -294,7 +456,6 @@ class HaStart2Card extends HTMLElement {
 
   disconnectedCallback() {
     this._timers.forEach(clearInterval); this._timers = [];
-    clearTimeout(this._armTimer);
     this._unsubs.forEach((p) => p.then((u) => u && u()).catch(() => {})); this._unsubs = [];
     if (this._ro) { this._ro.disconnect(); this._ro = null; }
     this._started = false;
@@ -304,9 +465,8 @@ class HaStart2Card extends HTMLElement {
     if (this._started) return;
     this._started = true;
     this._timers.push(setInterval(() => this._tick(), 10000));
-    this._timers.push(setInterval(() => { this._loadCalendars(); this._loadWaste(); }, 5 * 60000));
-    this._timers.push(setInterval(() => this._loadTodo(), 2 * 60000));
-    this._loadCalendars(); this._loadWaste(); this._loadTodo(); this._subscribeForecast('daily'); this._subscribeForecast('hourly');
+    this._timers.push(setInterval(() => this._loadAll(), 5 * 60000));
+    this._loadAll(); this._subscribeForecast();
     this._fit();
   }
 
@@ -322,73 +482,49 @@ class HaStart2Card extends HTMLElement {
 
   // ---------- Daten ----------
 
-  async _loadWaste() {
-    const c = this._config; const hass = this._hass;
-    if (!hass || !c.waste_calendar) return;
-    if (!hass.states[c.waste_calendar]) { this._wasteCal = 'missing'; this._renderHeader(); return; }
-    const from = startOfDay(new Date()); const to = addDays(from, 35);
+  /** Ein Kalender für einen Zeitraum; Ergebnis Liste, 'missing' oder 'error'. */
+  async _fetchCal(entity, from, to, meta = {}) {
+    const hass = this._hass;
+    if (!entity) return [];
+    if (!hass.states[entity]) return 'missing';
     try {
-      const raw = await hass.callApi('GET', `calendars/${c.waste_calendar}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
-      this._wasteCal = (raw || []).map((e) => parseEvent(e, {})).filter(Boolean);
-    } catch (err) { this._wasteCal = 'error'; }
-    this._renderHeader();
+      const raw = await hass.callApi('GET', `calendars/${entity}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+      return (raw || []).map((e) => parseEvent(e, meta)).filter(Boolean);
+    } catch (err) { return 'error'; }
   }
 
-  /** Nächste Abholungen, früheste zuerst: [{ name, days, text }]. */
-  _wasteItems() {
-    const c = this._config; const now = new Date(); const today = startOfDay(now);
-    const items = [];
-    if (Array.isArray(this._wasteCal)) {
-      const seen = new Set();
-      this._wasteCal.map((e) => ({ name: e.title, days: Math.round((startOfDay(e.start) - today) / 86400000) }))
-        .filter((e) => e.days >= 0).sort((a, b) => a.days - b.days)
-        .forEach((e) => { if (!seen.has(e.name)) { seen.add(e.name); items.push({ ...e, text: dayWord(e.days) }); } });
-    }
-    for (const w of c.waste) {
-      const s = this._state(w.entity);
-      const name = w.name || (s && s.attributes.friendly_name) || w.entity;
-      if (!s) { items.push({ name, days: null, text: 'nicht gefunden', missing: true }); continue; }
-      if (BAD_STATES.includes(s.state)) { items.push({ name, days: null, text: '–' }); continue; }
-      const days = wasteDays(s.state, s.attributes, now);
-      items.push({ name, days: days != null && days >= 0 ? days : null, text: days != null && days >= 0 ? dayWord(days) : s.state });
-    }
-    return items.sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999));
-  }
-
-  async _loadCalendars() {
+  async _loadAll() {
     const c = this._config; const hass = this._hass;
-    if (!hass || !c.calendars.length) { this._events = []; this._renderDay(); return; }
-    const from = startOfDay(new Date()); const to = addDays(from, 2);
-    const q = `?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`;
-    const failed = [];
-    const lists = await Promise.all(c.calendars.map(async (cal) => {
-      if (!hass.states[cal.entity]) { failed.push(cal.entity); return []; }
-      try {
-        const raw = await hass.callApi('GET', `calendars/${cal.entity}${q}`);
-        return (raw || []).map((r) => parseEvent(r, cal)).filter(Boolean);
-      } catch (err) { failed.push(cal.entity); return []; }
-    }));
-    this._events = lists.flat(); this._calFailed = failed;
-    this._renderDay();
+    if (!hass) return;
+    const today = startOfDay(new Date());
+    const monday = addDays(today, -((today.getDay() + 6) % 7));
+    const weekEnd = addDays(monday, 9); // ganze Woche plus der Montag danach (für „morgen“ am Sonntag)
+    const jobs = [];
+    if (c.waste_calendar) jobs.push(this._fetchCal(c.waste_calendar, today, addDays(today, 35)).then((r) => { this._cal.waste = r; }));
+    if (c.school && c.school.lessons) jobs.push(this._fetchCal(c.school.lessons, monday, weekEnd).then((r) => { this._cal.lessons = r; }));
+    if (c.school && c.school.dates) {
+      const days = Number(c.school.days) || 28;
+      jobs.push(this._fetchCal(c.school.dates, monday, addDays(today, Math.max(days, 8))).then((r) => { this._cal.dates = r; }));
+    }
+    if (c.kita && c.kita.calendar) jobs.push(this._fetchCal(c.kita.calendar, monday, addDays(today, Math.max(Number(c.kita.days) || 21, 8)), { name: c.kita.name }).then((r) => { this._cal.kita = r; }));
+    if (c.family.length) {
+      jobs.push(Promise.all(c.family.map((f) => this._fetchCal(f.entity, monday, weekEnd, { name: f.name }).then((r) => ({ f, r }))))
+        .then((all) => {
+          this._cal.familyFailed = all.filter((x) => !Array.isArray(x.r)).map((x) => x.f.name || x.f.entity);
+          this._cal.family = all.flatMap((x) => (Array.isArray(x.r) ? x.r : []));
+        }));
+    }
+    await Promise.all(jobs);
+    this._renderAll();
   }
 
-  async _loadTodo() {
-    const c = this._config; const hass = this._hass;
-    if (!hass || !c.shopping || !hass.states[c.shopping]) { this._todo = null; this._renderShopping(); return; }
-    try {
-      const res = await hass.callWS({ type: 'todo/item/list', entity_id: c.shopping });
-      this._todo = (res.items || []).filter((i) => i.status !== 'completed').map((i) => i.summary);
-    } catch (err) { this._todo = null; }
-    this._renderShopping();
-  }
-
-  _subscribeForecast(type) {
+  _subscribeForecast() {
     const c = this._config; const hass = this._hass;
     if (!c.weather || !hass.connection || !hass.states[c.weather]) return;
     try {
       const p = hass.connection.subscribeMessage(
-        (msg) => { this[type === 'daily' ? '_daily' : '_hourly'] = msg.forecast || []; this._renderWeather(); this._renderHeader(); },
-        { type: 'weather/subscribe_forecast', forecast_type: type, entity_id: c.weather },
+        (msg) => { this._hourly = msg.forecast || []; this._renderWeather(); },
+        { type: 'weather/subscribe_forecast', forecast_type: 'hourly', entity_id: c.weather },
       );
       p.catch(() => {});
       this._unsubs.push(p);
@@ -400,31 +536,19 @@ class HaStart2Card extends HTMLElement {
   _build() {
     const c = this._config;
     this.style.height = c.height;
-    const sec = (id, on, cls = '') => (on ? `<section class="card ${cls}" id="${id}"></section>` : '');
-    const doorRow = c.door_button || c.night_button ? '<div class="two" id="door"></div>' : '';
-    const cols = [
-      // Reihenfolge der Spalten: Wetter links, Haustür und Rollläden daneben.
-      [sec('weather', !!c.weather)],
-      [
-        c.camera ? `<section class="card grow"><div class="cam"><div class="live"><i></i>Live</div><span id="camhint">${esc(c.camera_name)}</span><img id="cam" alt="Kamera ${esc(c.camera_name)}" hidden></div>${doorRow}</section>`
-          : (doorRow ? `<section class="card">${doorRow}</section>` : ''),
-        sec('covers', c.covers.length), sec('batteries', c.batteries.length),
-      ],
-      [sec('events', c.events.length, 'grow')],
-      [sec('tomorrow', c.calendars.length), sec('shopping', !!c.shopping)],
-    ].map((col) => col.join('')).filter(Boolean);
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>
 <div class="stage">
-  <header id="header"></header>
-  <section class="card" id="day" style="gap:6px"></section>
-  ${sec('route', !!c.route)}
-  <div class="cols" style="grid-template-columns:repeat(${cols.length || 1},minmax(0,1fr))">${cols.map((x) => `<div class="col">${x}</div>`).join('')}</div>
+  <section class="card" id="top"></section>
+  <section class="card" id="route"></section>
+  <div class="mid">
+    <div class="lcol"><section class="card" id="weather"></section><section class="card grow list" id="family"></section></div>
+    <div class="rcol">
+      <section class="card" id="school"></section>
+      <div class="brow"><section class="card list" id="kita"></section><section class="card" id="batteries"></section></div>
+    </div>
+  </div>
+  <section class="card" id="week"></section>
 </div>`;
-    const img = this.shadowRoot.getElementById('cam');
-    if (img) {
-      img.addEventListener('load', () => { img.hidden = false; });
-      img.addEventListener('error', () => { img.hidden = true; this._camToken = null; this._camRetryAt = Date.now() + 30000; });
-    }
     this._built = true;
     this._fit();
   }
@@ -433,14 +557,17 @@ class HaStart2Card extends HTMLElement {
     const hass = this._hass; const c = this._config;
     const dark = c.theme === 'dark' || (c.theme === 'auto' && hass.themes && hass.themes.darkMode);
     this.setAttribute('data-theme', dark ? 'dark' : 'light');
-    if (!this._built) { this._build(); this._renderDay(); this._renderShopping(); }
-    this._renderHeader(); this._renderRoute(); this._renderCamera(); this._renderDoor(); this._renderCovers();
-    this._renderBatteries(); this._renderWeather(); this._renderEvents();
-    const todoState = c.shopping && hass.states[c.shopping] ? hass.states[c.shopping].state : '';
-    if (this._started && todoState !== this._todoState) { this._todoState = todoState; this._loadTodo(); }
+    if (!this._built) this._build();
+    this._renderAll();
   }
 
-  _tick() { if (this._built) { this._renderHeader(); this._renderDay(); this._renderRoute(); } }
+  _renderAll() {
+    if (!this._built) return;
+    this._renderTop(); this._renderRoute(); this._renderWeather(); this._renderFamily();
+    this._renderSchool(); this._renderKita(); this._renderBatteries(); this._renderWeek();
+  }
+
+  _tick() { if (this._built) { this._renderTop(); this._renderRoute(); this._renderSchool(); } }
 
   /** innerHTML nur setzen, wenn sich der Inhalt geändert hat. */
   _set(id, html) {
@@ -450,9 +577,8 @@ class HaStart2Card extends HTMLElement {
     this._sig[id] = html; el.innerHTML = html;
   }
 
-  _state(entity) { return entity ? this._hass.states[entity] : undefined; }
+  _state(entity) { return entity && this._hass ? this._hass.states[entity] : undefined; }
 
-  /** Zahl aus einer Entität oder null, wenn sie fehlt oder keinen Wert hat. */
   _number(entity) {
     const s = this._state(entity);
     if (!s || BAD_STATES.includes(s.state)) return null;
@@ -460,262 +586,345 @@ class HaStart2Card extends HTMLElement {
     return Number.isFinite(v) ? v : null;
   }
 
-  _renderHeader() {
-    if (!this._built) return;
+  /** Hinweis, wenn ein Kalender fehlt oder nicht lädt; '' wenn alles gut ist. */
+  _calProblem(key, name) {
+    const v = this._cal[key];
+    if (v === 'missing') return `${name} nicht gefunden`;
+    if (v === 'error') return `${name} nicht lesbar`;
+    return '';
+  }
+
+  /** Pendelroute der gewählten Variante durchrechnen. */
+  _route() {
+    const c = this._config; if (!c.route) return null;
+    const variants = c.route.variants;
+    const v = variants[this._variant] || variants[0];
+    const stops = v.stops.map((s, i) => ({
+      name: s.name || `Halt ${i + 1}`, info: s.info || '', arrive_by: s.arrive_by,
+      minutes: i > 0 ? (typeof s.travel === 'number' ? s.travel : this._number(s.travel)) : null,
+      usual: s.usual != null ? Number(s.usual) : null, stay: Number(s.stay) || 0,
+    }));
+    return computeRoute(stops, new Date(), c.route.buffer != null ? Number(c.route.buffer) : 5);
+  }
+
+  _todayLessons() {
+    const l = this._cal.lessons;
+    return Array.isArray(l) ? schoolDay(l, new Date()) : null;
+  }
+
+  // ---------- Kopfkarte ----------
+
+  _renderTop() {
     const c = this._config; const now = new Date();
-    const date = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-    const sun = this._state(c.sun);
-    let sunTxt = '';
-    if (sun && sun.attributes.next_rising && sun.attributes.next_setting) {
-      sunTxt = ` · Sonne ${hhmm(new Date(sun.attributes.next_rising))} bis ${hhmm(new Date(sun.attributes.next_setting))}`;
+    const r = this._route();
+    let state = 'none'; let icon = ICON_SUN; let title; const sub = [];
+    if (r && r.complete) {
+      icon = ICON_CAR;
+      state = r.late ? 'bad' : r.delay >= 10 ? 'bad' : r.delay >= 3 ? 'warn' : 'good';
+      if (r.late) title = 'Jetzt losfahren';
+      else if (r.anchor > 0) title = `${r.tomorrow ? 'Morgen losfahren um' : 'Losfahren um'} ${hhmm(r.depart)}`;
+      else title = 'Losfahren';
+      if (!r.late && !r.tomorrow && r.anchor > 0) sub.push(`in ${Math.max(0, Math.round((r.depart - now) / 60000))} Min.`);
+      if (r.anchor > 0) sub.push(`${r.stops[r.anchor].name} bis ${r.stops[r.anchor].arrive_by}`);
+      sub.push(r.delay >= 1 ? `Verkehr +${r.delay} Min.` : 'Verkehr wie üblich');
+    } else if (r) {
+      icon = ICON_CAR; state = 'warn'; title = 'Fahrzeit fehlt';
+      sub.push('mindestens ein Fahrzeit-Sensor liefert keinen Wert');
+    } else {
+      title = `Guten ${now.getHours() < 11 ? 'Morgen' : now.getHours() < 18 ? 'Tag' : 'Abend'}`;
     }
-    const w = this._state(c.weather);
-    let wx = '';
-    if (w && !BAD_STATES.includes(w.state)) {
-      const t = this._daily[0];
-      const range = t && t.templow != null ? `${Math.round(t.templow)}° bis ${Math.round(t.temperature)}°` : '';
-      wx = `<div class="pill"><span style="font-size:22px;font-weight:700">${esc(Math.round(Number(w.attributes.temperature)))}°</span><span class="mu">${esc(CONDITIONS[w.state] || w.state)}${range ? `<br>${range}` : ''}</span></div>`;
-    }
-    let house = '';
-    if (c.home_status.length) {
-      const open = c.home_status.filter((h) => { const s = this._state(h.entity); return s && s.state === 'on'; })
-        .map((h) => h.name || (this._state(h.entity).attributes.friendly_name) || h.entity);
-      const missing = c.home_status.filter((h) => !this._state(h.entity)).length;
-      const color = open.length ? 'var(--warn)' : 'var(--good)';
-      const head = open.length ? `${open.length} offen` : 'Alles zu';
-      const sub = open.length ? open.slice(0, 2).join(', ') + (open.length > 2 ? ` +${open.length - 2}` : '') : `${c.home_status.length - missing} Sensoren`;
-      house = `<div class="pill"><span style="width:10px;height:10px;border-radius:50%;background:${color}"></span><span><b>${head}</b><br><span class="mu">${esc(sub)}${missing ? ` · <span class="hint">${missing} fehlen</span>` : ''}</span></span></div>`;
-    }
+    const sd = this._todayLessons();
+    if (sd && c.school) sub.push(`Schulschluss ${c.school.name ? `${c.school.name} ` : ''}${hhmm(sd.end)}`);
+
     let waste = '';
     if (c.waste_calendar || c.waste.length) {
       const items = this._wasteItems();
-      let cls = ''; let main; let sub = '';
-      if (this._wasteCal === 'missing' || this._wasteCal === 'error') {
-        main = `<b class="hint">${this._wasteCal === 'missing' ? 'Kalender nicht gefunden' : 'Kalender nicht lesbar'}</b>`;
-      } else if (!items.length) {
-        main = c.waste_calendar && this._wasteCal === null ? '<span class="mu">wird geladen …</span>' : '<b>keine Abholung in Sicht</b>';
-      } else {
+      let cls = ''; let label = 'Müll'; let main;
+      const prob = this._calProblem('waste', 'Kalender');
+      if (prob) { main = `<span class="hint">${esc(prob)}</span>`; }
+      else if (!items.length) main = c.waste_calendar && this._cal.waste === undefined ? '<span class="mu">lädt …</span>' : 'keine Abholung';
+      else {
         const first = items[0];
         const same = first.days == null ? [first] : items.filter((i) => i.days === first.days);
-        const rest = items.filter((i) => !same.includes(i))[0];
-        cls = first.days === 0 ? ' today' : first.days === 1 ? ' soon' : '';
-        main = `<b${first.missing ? ' class="hint"' : ''}>${esc(same.map((i) => i.name).join(' + '))} · ${esc(first.text)}</b>`;
-        if (first.days === 1) sub = ' · heute Abend rausstellen';
-        else if (rest) sub = ` · danach ${esc(rest.name)} ${esc(rest.text)}`;
+        if (first.days === 1) { cls = 'warn'; label = 'Müll · heute rausstellen'; }
+        else if (first.days === 0) { cls = 'bad'; label = 'Müll · heute Abholung'; }
+        else label = `Müll · ${first.text}`;
+        main = esc(same.map((i) => i.name).join(' + '));
       }
-      waste = `<div class="pill${cls}"><span><span class="mu s">Müllabfuhr${sub}</span><br>${main}</span></div>`;
+      waste = `<div style="min-width:0"><h2 class="${cls}">${esc(label)}</h2><div class="big cut" style="max-width:260px">${main}</div></div><div class="vr"></div>`;
     }
-    const today = startOfDay(now);
-    const persons = c.persons.map((p) => {
-      const s = this._state(p.entity); if (!s) return '';
-      const name = p.name || s.attributes.friendly_name || p.entity;
-      const where = s.state === 'home' ? 'Zuhause' : s.state === 'not_home' ? 'Unterwegs' : s.state;
-      const since = new Date(s.last_changed);
-      const sinceTxt = since >= today ? ` seit ${hhmm(since)}` : '';
-      const pic = s.attributes.entity_picture;
-      const av = pic ? `<span class="avatar" style="background-image:url('${esc(pic)}')"></span>`
-        : `<span class="avatar" style="background:${esc(p.color || '#B8C2CC')}">${esc(p.key || name[0])}</span>`;
-      return `<div class="person">${av}<span><b>${esc(name)}</b><br><span class="mu s">${esc(where + sinceTxt)}</span></span></div>`;
-    }).join('');
-    this._set('header', `<div class="clock">${hhmm(now)}</div>
-<div><div style="font-size:17px;font-weight:600">${esc(date)}</div><div class="mu">KW ${isoWeek(now)}${sunTxt}</div></div>
-${wx}${waste}${house}<div class="spacer"></div>${persons}`);
+    this._set('top', `<div class="sign ${state}">${icon}</div>
+<div style="flex:1;min-width:0"><div class="ttl">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div>
+<div class="field">${waste}<div><h2>${esc(WD_LONG[now.getDay()])}, ${ddmm(now)}</h2><div class="clock">${hhmm(now)}</div></div></div>`);
   }
 
-  _lanes() {
-    const c = this._config;
-    if (Array.isArray(c.lanes)) return c.lanes;
-    const seen = new Set();
-    return c.calendars.filter((k) => k.name && k.key && !seen.has(k.key) && seen.add(k.key)).map((k) => ({ key: k.key, name: k.name, color: k.color }));
+  /** Nächste Abholungen, früheste zuerst: [{ name, days, text }]. */
+  _wasteItems() {
+    const c = this._config; const now = new Date(); const today = startOfDay(now);
+    const items = [];
+    if (Array.isArray(this._cal.waste)) {
+      const seen = new Set();
+      this._cal.waste.map((e) => ({ name: e.title, days: Math.round((startOfDay(e.start) - today) / 86400000) }))
+        .filter((e) => e.days >= 0).sort((a, b) => a.days - b.days)
+        .forEach((e) => { if (!seen.has(e.name)) { seen.add(e.name); items.push({ ...e, text: dayWord(e.days) }); } });
+    }
+    for (const w of c.waste) {
+      const s = this._state(w.entity);
+      const name = w.name || (s && s.attributes.friendly_name) || w.entity;
+      if (!s || BAD_STATES.includes(s.state)) continue;
+      const days = wasteDays(s.state, s.attributes, now);
+      if (days != null && days >= 0) items.push({ name, days, text: dayWord(days) });
+    }
+    return items.sort((a, b) => a.days - b.days);
   }
 
-  /** Tagesband für heute und die Liste für morgen. */
-  _renderDay() {
-    if (!this._built) return;
-    const c = this._config; const now = new Date();
-    const lanes = this._lanes();
-    const span = c.day_end - c.day_start;
-    let axis = '';
-    for (let h = c.day_start; h <= c.day_end; h += 2) axis += `<span${h + 2 > c.day_end ? ' class="end"' : ''} style="left:${((h - c.day_start) / span) * 100}%">${h} Uhr</span>`;
-    const todays = this._events ? eventsForDay(this._events, now) : [];
-    const allday = todays.filter((e) => e.allDay).map((e) => `<span class="allday cut">${esc(e.title)}</span>`).join('');
-    const rows = lanes.map((l) => {
-      const blocks = todays.filter((e) => !e.allDay && e.key === l.key).map((e) => {
-        const b = laneBlock(e, now, c.day_start, c.day_end); if (!b) return '';
-        return `<div class="blk" style="left:${(b.left * 100).toFixed(2)}%;width:${(b.width * 100).toFixed(2)}%;background:${esc(l.color || e.color)}${e.end < now ? ';opacity:.55' : ''}" title="${esc(e.title)}">${esc(e.title)}</div>`;
-      }).join('');
-      return `<div class="lane"><div class="who"><span class="chip" style="background:${esc(l.color || '#B8C2CC')}">${esc(l.key)}</span><span class="cut">${esc(l.name)}</span></div><div class="track">${blocks}</div></div>`;
-    }).join('');
-    const nowFrac = (now.getHours() + now.getMinutes() / 60 - c.day_start) / span;
-    const nowLine = nowFrac >= 0 && nowFrac <= 1 && lanes.length ? `<div class="now" style="left:calc(64px + (100% - 64px) * ${nowFrac.toFixed(4)})"></div>` : '';
-    let note = '';
-    if (!c.calendars.length) note = '<span class="mu s">Keine Kalender eingetragen</span>';
-    else if (this._events === null) note = '<span class="mu s">Termine werden geladen …</span>';
-    else if (this._calFailed && this._calFailed.length) note = `<span class="hint s cut">Nicht geladen: ${esc(this._calFailed.join(', '))}</span>`;
-    this._set('day', `<div class="row"><h2>Tagesverlauf heute</h2>${allday}<span class="spacer"></span>${note}</div>
-${lanes.length ? `<div class="axis">${axis}</div><div class="lanes">${rows}${nowLine}</div>` : ''}`);
-
-    if (!c.calendars.length) return;
-    const tomorrow = addDays(now, 1);
-    const list = this._events ? eventsForDay(this._events, tomorrow) : [];
-    const body = this._events === null ? '<div class="mu">Termine werden geladen …</div>' : list.length ? list.map((e) => {
-      const time = e.allDay ? 'ganzt.' : e.start < startOfDay(tomorrow) ? '…' : hhmm(e.start);
-      return `<div class="row" style="align-items:flex-start"><span class="num" style="width:38px;flex:none">${time}</span><span class="chip" style="background:${esc(e.color)}">${esc(e.key)}</span><span style="flex:1;min-width:0"><b>${esc(e.title)}</b>${e.info ? ` <span class="mu">${esc(e.info)}</span>` : ''}</span></div>`;
-    }).join('') : '<div class="mu">Keine Termine</div>';
-    this._set('tomorrow', `<div class="sb"><h2>Morgen</h2><span class="mu s">${WEEKDAYS[tomorrow.getDay()]}, ${pad(tomorrow.getDate())}.${pad(tomorrow.getMonth() + 1)}.</span></div>${body}`);
-  }
+  // ---------- Pendeln ----------
 
   _renderRoute() {
-    const c = this._config; if (!c.route || !this._built) return;
-    const variants = c.route.variants;
-    const v = variants[this._variant] || variants[0];
-    const stops = v.stops.map((s, i) => {
-      let minutes = null;
-      if (i > 0) minutes = typeof s.travel === 'number' ? s.travel : this._number(s.travel);
-      return { name: s.name || `Halt ${i + 1}`, info: s.info || '', minutes, usual: s.usual != null ? Number(s.usual) : null, stay: Number(s.stay) || 0, arrive_by: s.arrive_by };
-    });
-    const r = computeRoute(stops, new Date(), c.route.buffer != null ? Number(c.route.buffer) : 5);
-    const tabs = variants.length > 1 ? variants.map((x, i) => `<button class="tab${i === this._variant ? ' on' : ''}" data-action="variant" data-i="${i}">${esc(x.name || `Variante ${i + 1}`)}</button>`).join('') : '';
-    let head; const parts = [];
-    if (!r.complete) { head = '<b class="hint" style="font-size:15px">Fahrzeit fehlt</b>'; parts.push('mindestens ein Fahrzeit-Sensor liefert keinen Wert'); }
-    else {
-      head = r.late ? '<b class="hint" style="font-size:15px">Jetzt losfahren</b>'
-        : `<b style="font-size:15px">${r.anchor > 0 ? (+startOfDay(r.depart) > +startOfDay(new Date()) ? 'Morgen losfahren bis' : 'Losfahren bis') : 'Abfahrt jetzt'} ${hhmm(r.depart)}</b>`;
-      parts.push(`${Math.round(r.total)} min gesamt`);
-      if (r.anchor > 0) {
-        const a = r.stops[r.anchor];
-        const [h, m] = a.arrive_by.split(':').map(Number);
-        const tooLate = r.late && (a.eta.getHours() * 60 + a.eta.getMinutes()) > h * 60 + m;
-        parts.push(`${a.name} ${hhmm(a.eta)}${tooLate ? ' (zu spät)' : ''}, Ziel ${a.arrive_by}`);
-      }
-      if (r.delay > 0) parts.push(`+${r.delay} min Verzögerung`);
-    }
-    const cells = r.stops.map((s, i) => {
-      const next = r.stops[i + 1];
-      let seg = ''; let color = 'transparent'; let txt = 'var(--muted)';
-      if (next) {
-        if (next.minutes == null) { seg = 'keine Daten'; color = 'var(--line)'; txt = 'var(--bad)'; }
-        else {
-          seg = `${Math.round(next.minutes)} min${next.slow >= 1 ? ` · +${Math.round(next.slow)}` : ''}`;
-          color = next.slow >= 10 ? 'var(--bad)' : next.slow >= 3 ? 'var(--warn)' : 'var(--good)';
-          if (next.slow >= 3) txt = 'var(--accent-text)';
-        }
-      }
-      return `<div class="stop"><div class="seg num" style="color:${txt}">${seg}</div>
-<div class="dotline"><span class="dot"></span><span class="bar" style="background:${color}"></span></div>
-<div class="num" style="margin-top:4px;font-size:15px">${s.eta ? hhmm(s.eta) : '–'}</div>
-<div class="cut" style="font-weight:600">${esc(s.name)}</div><div class="mu s cut">${esc(s.info)}</div></div>`;
-    }).join('');
-    this._set('route', `<div class="row" style="gap:10px"><h2>${esc(c.route.title || 'Pendelroute')}</h2>${tabs}<span class="spacer"></span>
-<div style="text-align:right">${head}<br><span class="mu s">${esc(parts.join(' · '))}</span></div></div>
-<div class="stops" style="grid-template-columns:repeat(${r.stops.length},minmax(0,1fr))">${cells}</div>`);
-  }
-
-  _renderCamera() {
-    const c = this._config; const img = this.shadowRoot.getElementById('cam');
-    if (!img) return;
-    const s = this._state(c.camera);
-    const hint = this.shadowRoot.getElementById('camhint');
-    if (!s || s.state === 'unavailable') { img.hidden = true; hint.textContent = `${c.camera_name}: Kamera nicht erreichbar`; return; }
-    hint.textContent = c.camera_name;
-    // Der Stream läuft mit dem Token weiter, mit dem er gestartet wurde; neu setzen nur nach einem Fehler.
-    if (!this._camToken && s.attributes.access_token && Date.now() >= (this._camRetryAt || 0)) {
-      this._camToken = s.attributes.access_token;
-      img.src = `/api/camera_proxy_stream/${c.camera}?token=${encodeURIComponent(this._camToken)}`;
-    }
-  }
-
-  _renderDoor() {
     const c = this._config;
-    const door = c.door_button ? `<button class="big primary${this._armed ? ' armed' : ''}" data-action="door">${this._armed ? 'Nochmal tippen' : 'Tür öffnen'}</button>` : '';
-    const night = c.night_button ? '<button class="big" data-action="night">Nachtsicht</button>' : '';
-    this._set('door', door + night);
-  }
-
-  _renderCovers() {
-    const c = this._config; if (!c.covers.length) return;
-    const rows = c.covers.map((cv, i) => {
-      const s = this._state(cv.entity);
-      const name = cv.name || (s && s.attributes.friendly_name) || cv.entity;
-      let txt = '<span class="hint">nicht gefunden</span>';
-      if (s) {
-        const pos = s.attributes.current_position;
-        txt = esc(COVER_STATES[s.state] || s.state) + (s.state === 'open' && pos != null ? ` · ${esc(pos)} %` : '');
+    if (!c.route) { this._set('route', '<div class="hd"><h2>Pendeln heute</h2></div><div class="msg">Keine Pendelroute eingetragen (route)</div>'); return; }
+    const r = this._route();
+    const variants = c.route.variants;
+    const tabs = variants.length > 1 ? variants.map((x, i) => `<button class="tab${i === this._variant ? ' on' : ''}" data-action="variant" data-i="${i}">${esc(x.name || `Variante ${i + 1}`)}</button>`).join('') : '';
+    const head = r.complete && r.depart ? ` · ab ${esc(r.stops[0].name)} ${hhmm(r.depart)}` : '';
+    const legs = r.stops.slice(1).map((s) => {
+      let chip = '';
+      if (s.minutes == null) chip = '<span class="chip bad">keine Daten</span>';
+      else if (s.diff != null) {
+        const st = legState(s.diff);
+        if (st === 'good' && s.diff <= -2) chip = `<span class="chip good">−${Math.round(-s.diff)} min</span>`;
+        else if (st === 'good') chip = '<span class="chip plain">wie üblich</span>';
+        else chip = `<span class="chip ${st === 'bad' ? 'bad' : 'warn'}">+${Math.round(s.diff)} min</span>`;
       }
-      return `<div class="row"><div style="flex:1;min-width:0"><b>${esc(name)}</b><br><span class="mu">${txt}</span></div>
-<button class="sq" data-action="cover" data-i="${i}" data-dir="open" aria-label="${esc(name)} öffnen">${ICON_UP}</button>
-<button class="sq" data-action="cover" data-i="${i}" data-dir="close" aria-label="${esc(name)} schließen">${ICON_DOWN}</button></div>`;
+      const subParts = [];
+      if (s.eta) subParts.push(`an ${hhmm(s.eta)}`);
+      if (s.arrive_by) subParts.push(`bis ${s.arrive_by}`);
+      return `<div class="leg"><div class="row" style="gap:8px"><span class="nm cut">${esc(s.name)}</span><span class="who cut">${esc(s.info)}</span><span style="flex:1"></span>${chip}</div>
+<div style="display:flex;align-items:baseline;gap:6px;margin-top:2px"><span class="min">${s.minutes == null ? '–' : Math.round(s.minutes)}</span><span class="mu" style="font-size:14px">min</span></div>
+<div class="sub cut">${esc(subParts.join(' · '))}</div></div>`;
     }).join('');
-    this._set('covers', `<h2>Rollläden</h2>${rows}${c.cover_note ? `<div class="mu s">${esc(c.cover_note)}</div>` : ''}`);
+    let map = '';
+    if (c.map_url) {
+      const worst = r.stops.slice(1).reduce((w, s) => Math.max(w, s.slow || 0), 0);
+      const word = !r.complete ? 'Fahrzeit fehlt' : worst >= 10 ? 'Stau auf der Strecke' : worst >= 3 ? 'Strecke teils zäh' : 'Strecke frei';
+      map = `<div class="map"><iframe src="${esc(c.map_url)}" title="Verkehrslage" loading="lazy" referrerpolicy="no-referrer" tabindex="-1"></iframe>
+<span class="tag" style="left:8px;top:8px">${esc(word)}</span><span class="tag src">Verkehrslage live</span></div>`;
+    }
+    this._set('route', `<div class="hd"><h2>${esc(c.route.title || 'Pendeln heute')}${head}</h2><div class="row" style="gap:6px">${tabs}</div></div>
+<div class="prow"><div class="legs" style="grid-template-columns:repeat(${Math.max(1, r.stops.length - 1)},minmax(0,1fr))">${legs}</div>${map}</div>`);
   }
 
-  _renderBatteries() {
-    const c = this._config; if (!c.batteries.length) return;
-    const rows = c.batteries.map((b) => {
-      const s = this._state(b.entity); const v = this._number(b.entity);
-      const color = v == null ? 'var(--line)' : v < 20 ? 'var(--bad)' : v < 50 ? 'var(--warn)' : 'var(--good)';
-      const name = b.name || (s && s.attributes.friendly_name) || b.entity;
-      return `<div class="row">${b.key ? `<span class="chip" style="background:${esc(b.color || '#B8C2CC')}">${esc(b.key)}</span>` : ''}
-<span class="cut" style="width:88px;flex:none">${esc(name)}</span>
-<div class="meter"><i style="left:0;width:${v == null ? 0 : Math.max(0, Math.min(100, v))}%;background:${color}"></i></div>
-<span class="num" style="width:40px;text-align:right">${v == null ? '–' : `${Math.round(v)} %`}</span></div>`;
-    }).join('');
-    this._set('batteries', `<h2>Ladestände</h2>${rows}`);
-  }
+  // ---------- Wetter ----------
 
   _renderWeather() {
-    const c = this._config; if (!c.weather || !this._built) return;
+    const c = this._config; if (!this._built) return;
     const w = this._state(c.weather);
-    if (!w) { this._set('weather', '<h2>Wetter</h2><div class="hint">Wetter-Entität nicht gefunden</div>'); return; }
-    const a = w.attributes;
-    const next = this._hourly[0];
-    const tiles = [
-      ['Wind', a.wind_speed != null ? de(a.wind_speed, 0) : null, a.wind_speed_unit || 'km/h'],
-      ['Regen', next && next.precipitation_probability != null ? `${Math.round(next.precipitation_probability)} %` : null],
-      ['Feuchte', a.humidity != null ? `${Math.round(a.humidity)} %` : null],
-      ['Druck', a.pressure != null ? de(a.pressure, 0) : null],
-    ].filter((t) => t[1] != null).map(([k, v, unit]) => `<div class="tile"><div class="mu s">${k}</div><div class="num cut">${esc(v)}${unit ? ` <span class="mu s" style="font-weight:400">${esc(unit)}</span>` : ''}</div></div>`).join('');
-    const hours = this._hourly.slice(0, 8).map((f) => {
-      const p = f.precipitation_probability;
-      return `<div><span class="num">${Math.round(f.temperature)}°</span><i style="height:${p == null ? 3 : Math.max(3, Math.round(p * 0.4))}px${p == null ? ';background:var(--line)' : ''}"></i><span class="mu">${p == null ? '–' : `${Math.round(p)}%`}</span><span class="mu">${new Date(f.datetime).getHours()}</span></div>`;
-    }).join('');
-    const days = this._daily.slice(1, 6);
-    const lows = days.map((d) => (d.templow != null ? d.templow : d.temperature));
-    const min = Math.min(...lows); const max = Math.max(...days.map((d) => d.temperature)); const range = Math.max(1, max - min);
-    const daily = days.map((d, i) => `<div class="row"><span style="width:28px;font-weight:600;flex:none">${WEEKDAYS[new Date(d.datetime).getDay()]}</span><span class="mu cut" style="flex:1">${esc(CONDITIONS[d.condition] || d.condition || '')}</span>
-<span class="mu num">${Math.round(lows[i])}°</span><div class="meter" style="flex:none;width:70px"><i style="left:${((lows[i] - min) / range) * 100}%;width:${Math.max(4, ((d.temperature - lows[i]) / range) * 100)}%;background:var(--accent)"></i></div><span class="num" style="width:26px;text-align:right">${Math.round(d.temperature)}°</span></div>`).join('');
-    this._set('weather', `<h2>Wetter</h2>
-${tiles ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${tiles}</div>` : ''}
-${hours ? `<div class="hours">${hours}</div><div class="mu s">Balken: Regenwahrscheinlichkeit je Stunde</div>` : ''}${daily}`);
+    if (!c.weather || !w) { this._set('weather', `<div class="hd"><h2>Wetter heute</h2></div><div class="msg hint">${c.weather ? 'Wetter-Entität nicht gefunden' : 'Kein Wetter eingetragen (weather)'}</div>`); return; }
+    const now = new Date(); const a = w.attributes;
+    const sun = this._state(c.sun);
+    const night = sun && sun.state === 'below_horizon';
+    const cond = w.state === 'sunny' && night ? 'clear-night' : w.state;
+    const temp = num(a.temperature);
+    const feels = num(a.apparent_temperature);
+    const umbrella = needUmbrella(now, this._hourly) || WET_CONDITIONS.includes(w.state);
+    const hl = weatherHeadline(now, this._hourly, w.state);
+    const feel = [feels == null ? '' : `gefühlt ${fmtNum(feels)}°`, CONDITIONS[w.state] || ''].filter(Boolean).join(' · ');
+    this._set('weather', `<div class="hd"><h2>Wetter heute</h2>${umbrella ? '<span class="chip warn">Schirm mitnehmen</span>' : ''}</div>
+<div class="hero">${wxIcon(cond, 72)}<div style="flex:none"><div class="temp">${temp == null ? '–' : fmtNum(temp, 1)}<small>°</small></div><div class="mu" style="font-size:12px;margin-top:4px;white-space:nowrap">${esc(feel)}</div></div>
+<div class="vr"></div><div class="hl">${esc(hl)}</div></div>
+${this._hoursChart(now)}`);
   }
 
-  _renderShopping() {
-    if (!this._built) return;
-    const c = this._config; if (!c.shopping) return;
-    const items = this._todo;
-    let body;
-    if (items === null) body = `<div class="mu">${this._hass && this._state(c.shopping) ? 'Liste wird geladen …' : '<span class="hint">Liste nicht gefunden</span>'}</div>`;
-    else if (!items.length) body = '<div class="mu">Nichts zu besorgen</div>';
-    else {
-      const rest = items.length - c.shopping_max;
-      body = `<div class="shop">${items.slice(0, c.shopping_max).map((t) => `<span class="cut">${esc(t)}</span>`).join('')}</div>${rest > 0 ? `<div class="mu">und ${rest} weitere</div>` : ''}`;
+  /** Stundenverlauf wie „12 Stunden“ der Wetterkarte, auf 7 Zeitpunkte (alle 2 Stunden) verdichtet. */
+  _hoursChart(now) {
+    if (this._hourly === null) return '<div class="msg">Vorhersage wird geladen</div>';
+    const t0 = now.getTime();
+    const all = normHourly(this._hourly).filter((h) => h.t + 3600000 > t0);
+    const rows = all.filter((_, i) => i % 2 === 0).slice(0, 7);
+    if (rows.length < 2) return '<div class="msg">Keine Stundenvorhersage verfügbar</div>';
+    const W = 332; const H = 156; const n = rows.length; const step = W / n;
+    const cx = (i) => step * (i + 0.5);
+    const sun = this._state(this._config.sun);
+    const isDay = (t) => {
+      if (!sun || !sun.attributes.next_rising || !sun.attributes.next_setting) return true;
+      const h = new Date(t).getHours(); return h >= 7 && h < 17;
+    };
+    const heads = rows.map((p, i) => {
+      const x = cx(i);
+      const bg = i === 0 ? `<rect x="${(x - step / 2 + 1).toFixed(1)}" y="0" width="${(step - 2).toFixed(1)}" height="${H}" rx="6" fill="var(--inner)"/>` : '';
+      const cond = p.cond === 'sunny' && !isDay(p.t) ? 'clear-night' : p.cond;
+      return `${bg}<text x="${x.toFixed(1)}" y="12" text-anchor="middle" style="${i === 0 ? 'fill:var(--text);font-weight:700' : ''}">${i === 0 ? 'Jetzt' : `${new Date(p.t).getHours()} Uhr`}</text>
+<g transform="translate(${(x - 13).toFixed(1)} 16)">${wxIcon(cond, 26).replace('<svg class="wx"', '<svg')}</g>`;
+    }).join('');
+    const base = 136;
+    const temps = rows.map((p) => p.temp);
+    const valid = temps.filter((v) => v != null);
+    const probAny = rows.some((p) => p.prob != null);
+    let body = `<line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/>`;
+    if (valid.length >= 2) {
+      const tmin = Math.min(...valid); const tmax = Math.max(...valid);
+      const tTop = 64; const tBot = 100;
+      const y = (v) => (tmax === tmin ? (tTop + tBot) / 2 : tTop + ((tmax - v) / (tmax - tmin)) * (tBot - tTop));
+      const pts = temps.map((v, i) => (v == null ? null : [cx(i), y(v)])).filter(Boolean);
+      const line = smooth(pts);
+      const area = `${line}L${pts[pts.length - 1][0].toFixed(1)} ${base}L${pts[0][0].toFixed(1)} ${base}Z`;
+      body = `<defs><linearGradient id="tg" gradientUnits="userSpaceOnUse" x1="0" y1="${tTop}" x2="0" y2="${tBot}"><stop offset="0" stop-color="${tempColor(tmax)}"/><stop offset="1" stop-color="${tempColor(tmin)}"/></linearGradient>
+<linearGradient id="ta" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--temp)" stop-opacity=".22"/><stop offset="1" stop-color="var(--temp)" stop-opacity="0"/></linearGradient></defs>
+<path d="${area}" fill="url(#ta)"/>${body}
+<path d="${line}" fill="none" stroke="url(#tg)" stroke-width="3" stroke-linecap="round"/>
+${pts.map((q) => `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="3.2" fill="var(--card)" stroke="url(#tg)" stroke-width="2"/>`).join('')}
+${temps.map((v, i) => (v == null ? '' : `<text class="t" x="${cx(i).toFixed(1)}" y="${(y(v) - 9).toFixed(1)}" text-anchor="middle">${fmtNum(v)}°</text>`)).join('')}`;
     }
-    const count = items && items.length ? `<span class="count">${items.length}</span>` : '';
-    this._set('shopping', `<div class="sb"><h2>Bitte einkaufen</h2>${count}</div>${body}
-${c.shopping_path ? '<a class="more" role="link" tabindex="0" data-action="nav" data-path="shopping_path">Ganze Liste öffnen</a>' : ''}`);
+    const mmMax = Math.max(2, ...rows.map((p) => p.mm));
+    const bars = rows.map((p, i) => {
+      const x = cx(i);
+      const mm = p.mm || 0;
+      const bh = mm >= 0.05 ? Math.max(3, (mm / mmMax) * 18) : p.mm === 0 && p.prob != null && p.prob >= 30 ? Math.max(2, (p.prob / 100) * 14) : 0;
+      return `${bh ? `<rect x="${(x - step * 0.3).toFixed(1)}" y="${(base - bh).toFixed(1)}" width="${(step * 0.6).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="var(--rain)"/>` : ''}
+${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x="${x.toFixed(1)}" y="${H - 4}" text-anchor="middle">${fmtNum(p.prob)} %</text>`}`;
+    }).join('');
+    return `<svg class="ch" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Temperatur und Regen der nächsten Stunden">${heads}${body}${bars}</svg>`;
   }
 
-  _renderEvents() {
-    const list = this._config.events; if (!list.length) return;
-    const today = startOfDay(new Date());
-    const rows = list.map((it) => {
-      const s = this._state(it.entity);
-      return { name: it.name || (s && s.attributes.friendly_name) || it.entity, at: s ? new Date(s.last_changed) : null, missing: !s };
-    }).sort((a, b) => (b.at || 0) - (a.at || 0)).map((r) => {
-      const t = !r.at ? '–' : r.at >= today ? hhmm(r.at) : `${pad(r.at.getDate())}.${pad(r.at.getMonth() + 1)}.`;
-      return `<div class="row"><span class="mu num" style="width:40px;flex:none">${t}</span><span class="cut" style="flex:1">${esc(r.name)}</span>${r.missing ? '<span class="hint s">nicht gefunden</span>' : ''}</div>`;
+  // ---------- Familie ----------
+
+  _renderFamily() {
+    const c = this._config;
+    if (!c.family.length) { this._set('family', '<div class="hd"><h2>Familie</h2></div><div class="msg">Kein Familienkalender eingetragen (family)</div>'); return; }
+    const ev = this._cal.family;
+    const failed = this._cal.familyFailed && this._cal.familyFailed.length ? `<span class="hint" style="font-size:12px">${esc(this._cal.familyFailed.join(', '))} fehlt</span>` : '<span class="mu">heute und morgen</span>';
+    if (ev === undefined) { this._set('family', `<div class="hd"><h2>Familie</h2>${failed}</div><div class="msg">Termine werden geladen …</div>`); return; }
+    const now = new Date(); const maxRows = 4; let used = 0;
+    const groups = [0, 1].map((n) => {
+      const day = addDays(now, n);
+      const list = eventsForDay(ev, day).filter((e) => n > 0 || e.allDay || e.end > now);
+      const take = list.slice(0, Math.max(0, maxRows - used)); used += take.length;
+      const label = n === 0 ? 'Heute' : `Morgen, ${WD[day.getDay()]}`;
+      const items = take.length ? take.map((e) => `<div class="it"><span class="tm">${e.allDay ? 'ganzt.' : e.start < startOfDay(day) ? '…' : hhmm(e.start)}</span><span class="ti">${esc(e.title)}</span>${e.who ? `<span class="chip">${esc(e.who)}</span>` : ''}</div>`).join('')
+        : '<div class="it mu">Keine Termine</div>';
+      const more = list.length > take.length ? `<div class="mu" style="font-size:12px;padding-top:4px">und ${list.length - take.length} weitere</div>` : '';
+      return `<div><h2>${label}</h2>${items}${more}</div>`;
     }).join('');
-    this._set('events', `<h2>Rund ums Haus</h2>${rows}`);
+    this._set('family', `<div class="hd"><h2>Familie</h2>${failed}</div>${groups}`);
+  }
+
+  // ---------- Schule ----------
+
+  _renderSchool() {
+    const c = this._config; if (!this._built) return;
+    const s = c.school;
+    const title = `Schule${s && s.name ? ` · ${esc(s.name)}` : ''}`;
+    if (!s) { this._set('school', `<div class="hd"><h2>${title}</h2></div><div class="msg">Keine Schule eingetragen (school)</div>`); return; }
+    const now = new Date();
+    // Stundenplan
+    let left;
+    const lp = this._calProblem('lessons', 'Stundenplan-Kalender');
+    if (!s.lessons) left = '<div class="msg">Kein Stundenplan eingetragen (school.lessons)</div>';
+    else if (lp) left = `<div class="msg hint">${esc(lp)}</div>`;
+    else if (this._cal.lessons === undefined) left = '<div class="msg">Stundenplan wird geladen …</div>';
+    else {
+      const sd = schoolDay(this._cal.lessons, now);
+      if (!sd) left = '<div class="msg">Heute keine Schule</div>';
+      else {
+        const done = now > sd.end;
+        const rows = sd.lessons.slice(0, 8).map((l, i) => {
+          const hot = !!l.note;
+          const cur = l.start <= now && l.end > now;
+          return `<div class="lesson"${l.end < now ? ' style="opacity:.55"' : ''}><span class="nr${hot || cur ? ' warn' : ''}">${i + 1}</span><span class="f">${esc(l.title)}</span>${l.note ? `<span class="note">${esc(l.note)}</span>` : ''}<span class="t">${hhmm(l.start)}–${hhmm(l.end)}</span></div>`;
+        }).join('');
+        left = `<div class="boxes"><div class="box"><h2>Beginn</h2><div class="v">${hhmm(sd.begin)}</div></div><div class="box warn"><h2>Schulschluss</h2><div class="v">${hhmm(sd.end)}</div></div></div>
+${done ? '<div class="mu" style="padding:8px 0">Schule für heute vorbei</div>' : ''}${rows}`;
+      }
+    }
+    // Termine
+    let right;
+    const days = Number(s.days) || 28; const max = Number(s.max) || 4;
+    const dp = this._calProblem('dates', 'Schultermine-Kalender');
+    if (!s.dates) right = '<div class="msg">Keine Schultermine eingetragen (school.dates)</div>';
+    else if (dp) right = `<div class="msg hint">${esc(dp)}</div>`;
+    else if (this._cal.dates === undefined) right = '<div class="msg">Termine werden geladen …</div>';
+    else {
+      const today = startOfDay(now); const until = addDays(today, days);
+      const list = this._cal.dates.filter((e) => e.end > now && e.start < until).sort((a, b) => a.start - b.start).slice(0, max);
+      right = list.length ? list.map((e) => {
+        const d = Math.max(0, dayDiff(e.start, now));
+        const lastDay = e.allDay ? addDays(e.end, -1) : e.end;
+        const multi = dayDiff(lastDay, e.start) >= 1;
+        const sub = [e.allDay ? (multi ? `bis ${ddmm(lastDay)}` : 'ganztägig') : `${hhmm(e.start)}${e.end > e.start ? `–${hhmm(e.end)}` : ''}`, e.note].filter(Boolean).join(' · ');
+        const cls = d <= 1 ? 'warn' : '';
+        return `<div class="date"><div class="cal"><span>${WD[e.start.getDay()].toUpperCase()}</span><b>${e.start.getDate()}</b></div>
+<div style="flex:1;min-width:0"><div class="ti">${esc(e.title)}</div><div class="su">${esc(sub)}</div></div><span class="chip ${cls}">${e.start <= now ? 'läuft' : untilWord(d)}</span></div>`;
+      }).join('') : '<div class="msg">Keine Schultermine in den nächsten Wochen</div>';
+    }
+    // Morgen
+    let tomorrow = '';
+    if (s.lessons && Array.isArray(this._cal.lessons)) {
+      const t = schoolDay(this._cal.lessons, addDays(now, 1));
+      tomorrow = `<div class="note-box"><b>Morgen</b> ${t ? `${hhmm(t.begin)} bis ${hhmm(t.end)}` : 'keine Schule'}</div>`;
+    }
+    this._set('school', `<div class="hd"><h2>${title}</h2><span class="mu">Stundenplan und Schultermine</span></div>
+<div class="sch"><div class="les">${left}</div><div class="sep"></div><div class="dates"><h2 style="margin-bottom:2px">Termine · nächste ${Math.round(days / 7)} Wochen</h2>${right}<div style="flex:1"></div>${tomorrow}</div></div>`);
+  }
+
+  // ---------- KiTa ----------
+
+  _renderKita() {
+    const c = this._config; const k = c.kita;
+    const title = `KiTa${k && k.name ? ` · ${esc(k.name)}` : ''}`;
+    if (!k || !k.calendar) { this._set('kita', `<div class="hd"><h2>${title}</h2></div><div class="msg">Keine KiTa eingetragen (kita)</div>`); return; }
+    const p = this._calProblem('kita', 'KiTa-Kalender');
+    if (p) { this._set('kita', `<div class="hd"><h2>${title}</h2></div><div class="msg hint">${esc(p)}</div>`); return; }
+    if (this._cal.kita === undefined) { this._set('kita', `<div class="hd"><h2>${title}</h2></div><div class="msg">Termine werden geladen …</div>`); return; }
+    const now = new Date(); const until = addDays(startOfDay(now), Number(k.days) || 21);
+    const list = this._cal.kita.filter((e) => e.end > now && e.start < until).sort((a, b) => a.start - b.start).slice(0, 2);
+    const rows = list.length ? list.map((e) => {
+      const d = Math.max(0, dayDiff(e.start, now));
+      const when = d === 0 ? 'Heute' : d === 1 ? 'Morgen' : `${WD[e.start.getDay()]} ${e.start.getDate()}.`;
+      const what = e.allDay ? e.title : `${e.title}, ${hhmm(e.start)}`;
+      const chip = d === 0 ? `<span class="chip warn">${esc(e.note || (e.allDay ? 'heute' : `ab ${hhmm(e.start)}`))}</span>` : `<span class="chip${d === 1 ? ' warn' : ''}">${untilWord(d)}</span>`;
+      return `<div class="it"><span class="tm">${when}</span><span class="ti">${esc(what)}</span>${chip}</div>`;
+    }).join('') : '<div class="msg">Nichts Besonderes in den nächsten Wochen</div>';
+    this._set('kita', `<div class="hd"><h2>${title}</h2></div>${rows}`);
+  }
+
+  // ---------- Ladestand ----------
+
+  _renderBatteries() {
+    const c = this._config;
+    if (!c.batteries.length) { this._set('batteries', '<div class="hd"><h2>Ladestand Handys</h2></div><div class="msg">Keine Geräte eingetragen (batteries)</div>'); return; }
+    const items = c.batteries.map((b) => {
+      const s = this._state(b.entity); const v = this._number(b.entity);
+      return { name: b.name || (s && s.attributes.friendly_name) || b.entity, v, st: batteryState(v), missing: !s };
+    });
+    const low = items.filter((i) => i.st === 'bad');
+    const chip = low.length ? `<span class="chip bad cut" style="max-width:220px">${esc(low.map((i) => i.name).join(', '))} vorher laden</span>` : '';
+    const color = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)', none: 'var(--line)' };
+    const rows = items.slice(0, 6).map((i) => `<div class="bat"><span class="n">${esc(i.name)}</span><div class="meter"><i style="width:${i.v == null ? 0 : Math.max(2, Math.min(100, i.v))}%;background:${color[i.st]}"></i></div>
+<span class="v"${i.st === 'bad' ? ' style="color:var(--bad-text)"' : ''}>${i.missing ? '<span class="hint" style="font-size:11px">fehlt</span>' : i.v == null ? '–' : `${Math.round(i.v)} %`}</span></div>`).join('');
+    this._set('batteries', `<div class="hd"><h2>Ladestand Handys</h2>${chip}</div><div class="bats">${rows}</div>`);
+  }
+
+  // ---------- Woche ----------
+
+  _renderWeek() {
+    const c = this._config; const now = new Date(); const today = startOfDay(now);
+    const monday = addDays(today, -((today.getDay() + 6) % 7));
+    const lessons = Array.isArray(this._cal.lessons) ? this._cal.lessons : [];
+    const dates = Array.isArray(this._cal.dates) ? this._cal.dates : [];
+    const others = [...(Array.isArray(this._cal.family) ? this._cal.family : []), ...(Array.isArray(this._cal.kita) ? this._cal.kita : [])];
+    const cells = Array.from({ length: 7 }, (_, i) => {
+      const day = addDays(monday, i);
+      const sd = schoolDay(lessons, day);
+      const allDayDates = eventsForDay(dates, day).filter((e) => e.allDay);
+      let school = '';
+      if (sd) school = `Schule ${hhmm(sd.begin)}–${hhmm(sd.end)}`;
+      else if (allDayDates.length) school = allDayDates[0].title;
+      else if (c.school && c.school.lessons) school = day.getDay() % 6 === 0 ? '' : 'keine Schule';
+      const ev = eventsForDay([...others, ...dates.filter((e) => !e.allDay)], day)[0];
+      const isToday = +day === +today;
+      return `<div class="day${isToday ? ' today' : ''}"><b>${WD[day.getDay()]} ${day.getDate()}.${isToday ? ' · heute' : ''}</b><span class="s">${esc(school)}</span><span class="e">${ev ? esc(ev.title) : ''}</span></div>`;
+    }).join('');
+    this._set('week', `<div class="hd" style="min-height:20px"><h2>Diese Woche · KW ${isoWeek(now)}</h2><span class="mu">Schulzeiten und wichtigster Termin</span></div><div class="days">${cells}</div>`);
   }
 
   // ---------- Bedienung ----------
@@ -723,29 +932,10 @@ ${c.shopping_path ? '<a class="more" role="link" tabindex="0" data-action="nav" 
   _onClick(ev) {
     const el = ev.target.closest && ev.target.closest('[data-action]');
     if (!el) return;
-    const c = this._config; const hass = this._hass; const a = el.dataset.action;
-    if (a === 'door') {
-      // Zweimal tippen, damit die Tür nicht versehentlich aufgeht.
-      if (!this._armed) {
-        this._armed = true;
-        this._armTimer = setTimeout(() => { this._armed = false; this._renderDoor(); }, 4000);
-      } else {
-        clearTimeout(this._armTimer); this._armed = false;
-        hass.callService('button', 'press', { entity_id: c.door_button });
-      }
-      this._renderDoor();
-    } else if (a === 'night') {
-      hass.callService('button', 'press', { entity_id: c.night_button });
-    } else if (a === 'cover') {
-      const cv = c.covers[Number(el.dataset.i)];
-      if (cv) hass.callService('cover', el.dataset.dir === 'open' ? 'open_cover' : 'close_cover', { entity_id: cv.entity });
-    } else if (a === 'variant') {
+    if (el.dataset.action === 'variant') {
       this._variant = Number(el.dataset.i) || 0;
       try { localStorage.setItem('ha-start2-card.variant', String(this._variant)); } catch (err) { /* ohne Merken weiter */ }
-      this._renderRoute();
-    } else if (a === 'nav') {
-      const path = c[el.dataset.path];
-      if (path) { history.pushState(null, '', path); window.dispatchEvent(new CustomEvent('location-changed', { bubbles: true, composed: true })); }
+      this._renderTop(); this._renderRoute();
     }
   }
 }
@@ -753,8 +943,8 @@ ${c.shopping_path ? '<a class="more" role="link" tabindex="0" data-action="nav" 
 if (!customElements.get('ha-start2-card')) customElements.define('ha-start2-card', HaStart2Card);
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === 'ha-start2-card')) {
-  window.customCards.push({ type: 'ha-start2-card', name: 'ha-start2-card', description: 'Startseite fürs Wandpanel: Tagesverlauf, Pendelroute, Müllabfuhr, Haustür, Rollläden, Wetter, Einkauf.' });
+  window.customCards.push({ type: 'ha-start2-card', name: 'ha-start2-card', description: 'Startkarte fürs Wandpanel: Losfahren, Pendeln, Wetter, Schule, KiTa, Familie, Ladestände und die Woche.' });
 }
 console.info(`%c ha-start2-card %c ${VERSION} `, 'background:#F2B544;color:#0F1418;font-weight:700', 'background:#16202A;color:#fff');
 
-export { HaStart2Card, parseEvent, eventsForDay, laneBlock, computeRoute, wasteDays, isoWeek, VERSION };
+export { HaStart2Card, parseEvent, eventsForDay, schoolDay, untilWord, computeRoute, legState, batteryState, wasteDays, weatherHeadline, needUmbrella, isoWeek, VERSION };

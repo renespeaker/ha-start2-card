@@ -1,18 +1,20 @@
-# Startseite fürs Wall Panel
+# Startkarte fürs Wall Panel
 
-Eine Home-Assistant-Dashboard-Karte, die ein Wandpanel mit der Startseite füllt: Uhr, Wetter und die nächste Müllabfuhr im Kopf, Tagesverlauf aller Familienmitglieder, Pendelroute mit Abfahrtszeit, Wetter, Haustür-Kamera mit Türöffner, Rollläden, Ladestände, Meldungen ums Haus, Termine von morgen und die Einkaufsliste.
+Eine Home-Assistant-Dashboard-Karte für den ersten Blick am Morgen. Oben steht, wann man losfahren muss, welche Tonne raus muss und wie spät es ist. Darunter folgen die Fahrzeiten der Pendelroute mit einer kleinen Verkehrskarte, das Wetter des Tages, der Stundenplan mit den nächsten Schulterminen, die KiTa, die Familientermine für heute und morgen, die Ladestände der Handys und die ganze Woche auf einen Blick.
 
 ![Vorschau mit Beispieldaten, hell](docs/vorschau.png)
 
 ![Vorschau mit Beispieldaten, dunkel](docs/vorschau-dunkel.png)
 
-*Vorschau mit ausgedachten Beispieldaten (Personen, Termine und Strecken erfunden, Kamerabild als Platzhalter).*
+*Vorschau mit ausgedachten Beispieldaten. Personen, Termine und Strecken sind erfunden, die Verkehrskarte ist ein Platzhalter.*
 
-Stand 0.3.0. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.4.0. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+
+Gelesen wird von links nach rechts: Das Wetter steht links, daneben Schule und KiTa. Aufbau, Kopfkarte und Farben sind dieselben wie in den anderen Wall-Panel-Karten. Grün heißt frei oder voll geladen, Gelb heißt Achtung, Rot heißt Stau oder bald leer, Blau steht nur für Regen.
 
 ## Passt immer auf den Bildschirm
 
-Die Karte ist auf 1280 × 1024 entworfen. Sie misst die Fläche, die sie tatsächlich bekommt, und verkleinert oder vergrößert sich als Ganzes passend dazu. Es wird nichts abgeschnitten und es gibt keine Rollbalken, auch wenn Kopf- und Seitenleiste von Home Assistant sichtbar sind.
+Die Karte ist auf 1280 × 1024 entworfen. Sie misst die Fläche, die sie tatsächlich bekommt, und verkleinert oder vergrößert sich als Ganzes. Es wird nichts abgeschnitten, und es gibt keine Rollbalken.
 
 ## Einbinden
 
@@ -21,111 +23,91 @@ Die Karte ist auf 1280 × 1024 entworfen. Sie misst die Fläche, die sie tatsäc
 
 ```yaml
 type: custom:ha-start2-card
-camera: camera.haustuer
-door_button: button.tuer_oeffnen
-persons:
-  - entity: person.alex
-    key: A
-    color: "#6CB6FF"
-calendars:
-  - entity: calendar.alex
-    key: A
-    color: "#6CB6FF"
-    name: Alex
-shopping: todo.einkauf
-```
-
-Die Entitätsnamen sind Platzhalter. Jeder Block erscheint erst, wenn seine Entitäten eingetragen sind; fehlt eine eingetragene Entität, steht dort „nicht gefunden“.
-
-## Bedienung
-
-- **Tür öffnen** braucht zwei Tipper innerhalb von vier Sekunden, damit die Tür nicht versehentlich aufgeht.
-- Die Pfeile neben den Rollläden fahren hoch und runter.
-- Die Tasten über der Pendelroute schalten zwischen den Varianten um; die Wahl bleibt am Gerät gespeichert.
-- „Ganze Liste öffnen“ springt zur eingestellten Seite der Einkaufsliste.
-
-## Einstellungen
-
-Alle Angaben sind freiwillig.
-
-| Schlüssel | Bedeutung | Voreinstellung |
-|---|---|---|
-| `theme` | `light`, `dark` oder `auto` (folgt Home Assistant) | `light` |
-| `height` | Höhe der Karte als CSS-Wert | Fensterhöhe minus Kopfleiste |
-| `weather`, `sun` | Wetter- und Sonnen-Entität | `weather.forecast_home`, `sun.sun` |
-| `persons` | Liste aus `entity`, `key`, `color`, `name` | leer |
-| `home_status` | Liste aus `entity`, `name`; Tür- und Fenstersensoren, „an“ zählt als offen | leer |
-| `camera`, `camera_name` | Kamera und ihr Name | leer, Haustür |
-| `door_button`, `night_button` | Tasten für Türöffner und Nachtsicht | leer |
-| `covers`, `cover_note` | Liste aus `entity`, `name`; freier Hinweistext darunter | leer |
-| `batteries` | Liste aus `entity`, `name`, `key`, `color`; für Handys ebenso wie für den Hausspeicher | leer |
-| `calendars` | Liste aus `entity`, `key`, `color`, `name` | leer |
-| `lanes` | Zeilen im Tagesverlauf: Liste aus `key`, `name`, `color`. Ein Termin landet in der Zeile mit dem `key` seines Kalenders | je Kalender mit `name` eine Zeile |
-| `day_start`, `day_end` | Stunden, die der Tagesverlauf zeigt | `6`, `22` |
-| `route` | Pendelroute, siehe unten | leer |
-| `shopping`, `shopping_path`, `shopping_max` | To-do-Liste, Sprungziel, angezeigte Einträge | leer, `/todo`, `8` |
-| `waste_calendar` | Kalender der Müllabfuhr; die Karte liest daraus die nächsten Abholungen | leer |
-| `waste` | Liste aus `entity`, `name`; Sensoren je Tonne, wenn es keinen Kalender gibt | leer |
-| `events` | Liste aus `entity`, `name`; zeigt, wann sich die Entität zuletzt geändert hat | leer |
-
-Ganztägige Termine von heute stehen als Hinweis neben der Überschrift des Tagesverlaufs. Termine aus Kalendern, deren `key` zu keiner Zeile gehört, erscheinen nur in der Liste „Morgen“.
-
-## Müllabfuhr im Kopf
-
-Die nächste Abholung steht oben neben dem Wetter. Am Tag vor der Abholung ist das Feld gelb und zeigt „heute Abend rausstellen“, am Abholtag ist es rot. Fallen mehrere Tonnen auf denselben Tag, stehen sie zusammen.
-
-Am einfachsten ist `waste_calendar`: Die Integration „Waste Collection Schedule“ legt je Quelle einen Kalender an, dessen Einträge die Tonnen sind. Ohne Kalender gehen Sensoren unter `waste`; die Karte erkennt die Tage aus dem Attribut `daysTo`, einer Zahl, einem Datum oder Text wie „morgen“ und „in 5 Tagen“.
-
-## Pendelroute
-
-```yaml
+weather: weather.forecast_home
+waste_calendar: calendar.abfall
+map_url: https://example.org/verkehrskarte   # optional, eingebettete Verkehrslage
 route:
-  title: Pendelroute heute
   buffer: 5
   variants:
-    - name: Home-Office
-      stops:
-        - name: Zuhause
-          info: Start
-        - name: Sporthalle
-          info: bis 07:50
-          travel: sensor.fahrzeit_zuhause_sporthalle
-          usual: 12
-          arrive_by: "07:50"
-          stay: 3
-        - name: Bäcker
-          travel: sensor.fahrzeit_sporthalle_baecker
-          usual: 15
-          stay: 5
-        - name: Zuhause
-          info: Home-Office
-          travel: 20
     - name: Büro
       stops:
         - name: Zuhause
+        - name: Schule
+          info: Mia
+          travel: sensor.fahrzeit_schule
+          usual: 12
+          arrive_by: "07:50"
+          stay: 2
+        - name: KiTa
+          info: Ben
+          travel: sensor.fahrzeit_kita
+          usual: 7
+          stay: 5
         - name: Büro
-          travel: sensor.fahrzeit_zuhause_buero
+          travel: sensor.fahrzeit_buero
+          usual: 18
+    - name: Home-Office
+      stops:
+        - name: Zuhause
+        - name: Schule
+          travel: sensor.fahrzeit_schule
+          usual: 12
+          arrive_by: "07:50"
+        - name: Zuhause
+          travel: 12
+school:
+  name: Mia
+  lessons: calendar.stundenplan
+  dates: calendar.schultermine
+kita:
+  name: Ben
+  calendar: calendar.kita
+family:
+  - entity: calendar.familie
+    name: Familie
+  - entity: calendar.alex
+    name: Alex
+batteries:
+  - entity: sensor.handy_alex_akku
+    name: Alex
+  - entity: sensor.handy_sam_akku
+    name: Sam
 ```
 
-Je Halt (außer dem ersten):
+Alle Angaben sind freiwillig. Was fehlt, zeigt die Karte als kurzen Hinweis an der passenden Stelle an.
 
-- `travel`: Fahrzeit vom vorigen Halt in Minuten, entweder ein Sensor (zum Beispiel aus der Integration „Waze Travel Time“) oder eine feste Zahl.
-- `usual`: übliche Fahrzeit. Liegt der Sensor darüber, zeigt die Karte die Verzögerung und färbt die Strecke gelb (ab 3 Minuten) oder rot (ab 10 Minuten).
-- `stay`: Aufenthalt am Halt in Minuten.
-- `arrive_by`: späteste Ankunft. Der erste Halt mit dieser Angabe bestimmt die Abfahrt: Ankunftszeit minus Fahrzeiten minus `buffer` (Voreinstellung 5 Minuten).
+## Die Bereiche
 
-Ist die Abfahrtszeit vorbei, zeigt die Karte „Jetzt losfahren“ und rechnet ab sofort. Ist der Termin für heute vorbei, zeigt sie den Plan für morgen. Liefert ein Sensor keinen Wert, steht „Fahrzeit fehlt“ statt einer Abfahrtszeit.
+**Kopfkarte.** „Losfahren um 07:30“ wird vom ersten Halt mit `arrive_by` rückwärts gerechnet, mit den aktuellen Fahrzeiten und dem Puffer `buffer` (Minuten, Standard 5). Ist die Zeit schon vorbei, steht dort „Jetzt losfahren“. Das Zeichen ist grün, wenn die Strecke frei ist, gelb ab 3 Minuten Verzögerung und rot ab 10 Minuten oder wenn es zu spät ist. Rechts stehen die nächste Müllabfuhr (am Vortag „heute rausstellen“) sowie Datum und Uhrzeit.
 
-## Bekannte Grenzen
+**Pendeln.** Für jeden Halt nach dem Start gibt es eine Kachel mit der Fahrzeit vom vorigen Halt, der Ankunftszeit und der Abweichung von der üblichen Fahrzeit `usual`. `travel` ist ein Sensor in Minuten (zum Beispiel aus der Waze-Integration) oder eine feste Zahl. Mehrere Varianten (`variants`) erscheinen als Umschalter oben rechts, die Wahl merkt sich das Gerät. Mit `map_url` erscheint rechts eine kleine eingebettete Verkehrskarte, darüber ein Hinweis „Strecke frei“, „teils zäh“ oder „Stau“ aus den Fahrzeiten.
 
-- Das Kamerabild kommt als MJPEG-Stream von Home Assistant (`camera_proxy_stream`), nicht über WebRTC. Es kann dadurch etwas träger sein.
-- Überschneiden sich zwei Termine in derselben Zeile des Tagesverlaufs, liegen sie übereinander.
-- Die Karte legt keine Sensoren an. Für die Fahrzeiten der Pendelroute müssen passende Sensoren vorhanden sein oder feste Minuten eingetragen werden.
+**Wetter.** Dieselben Zeichen und dieselbe Aussage wie die Wetterkarte (ha-weather-card): Temperatur, gefühlte Temperatur, ein Satz wie „Regen ab ca. 15 Uhr, bis dahin trocken“ und der Verlauf der nächsten Stunden mit Temperaturkurve, Regenbalken und Regenwahrscheinlichkeit. „Schirm mitnehmen“ erscheint, wenn in den nächsten 12 Stunden Regen kommt.
 
-## Entwicklung
+**Schule.** `lessons` ist ein Kalender mit einem Termin je Schulstunde. Aus dem ersten und letzten Termin des Tages werden Beginn und Schulschluss. Beschreibung oder Ort eines Termins erscheinen als Notiz, etwa „Turnbeutel“. `dates` ist der Kalender mit Schulterminen, gezeigt werden die nächsten `max` (Standard 4) Termine innerhalb von `days` Tagen (Standard 28). Unten steht, wann die Schule morgen beginnt und endet.
 
-```
+**KiTa.** Die nächsten zwei Termine aus `kita.calendar` innerhalb von `days` Tagen (Standard 21). Bei Terminen von heute erscheint die Beschreibung als Hinweis, etwa „bis 09:00 da sein“.
+
+**Familie.** Termine aus allen `family`-Kalendern für heute und morgen, jeweils mit dem Namen des Kalenders.
+
+**Ladestand Handys.** Bis zu sechs Akkusensoren in Prozent. Unter 50 % gelb, unter 20 % rot mit dem Hinweis „… vorher laden“.
+
+**Diese Woche.** Montag bis Sonntag mit den Schulzeiten aus dem Stundenplan, ganztägigen Schulterminen wie Ferien und dem ersten Termin aus Familie, KiTa oder Schule.
+
+## Weitere Angaben
+
+| Angabe | Standard | Bedeutung |
+| --- | --- | --- |
+| `theme` | `light` | `light`, `dark` oder `auto` (folgt Home Assistant) |
+| `height` | Bildschirmhöhe ohne Kopfleiste | Höhe der Karte |
+| `sun` | `sun.sun` | Für Mond statt Sonne in der Nacht |
+| `waste` | – | Liste von Müll-Sensoren (`entity`, `name`), falls es keinen Kalender gibt |
+| `route.title` | „Pendeln heute“ | Überschrift der Pendelzeile |
+
+## Entwickeln
+
+```sh
 npm install
-npm test
-node test/preview.mjs   # Vorschaubilder in docs/ (braucht Playwright)
+npm test                                   # Tests mit nachgebildetem Home Assistant
+NODE_PATH=$(npm root -g) node test/preview.mjs   # Vorschaubilder neu erzeugen (Playwright)
 ```
