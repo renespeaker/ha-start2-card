@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.3';
+const VERSION = '0.4.4';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -358,16 +358,16 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 .list .ti{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list h2{margin-top:4px}
 #school{flex:1}
-.sch{display:flex;gap:16px;min-height:0}
-.les{width:420px;flex:none;display:flex;flex-direction:column}
-.lesson{display:flex;align-items:center;gap:10px;height:30px;border-bottom:1px solid var(--line);flex:none}
-.nr{width:22px;height:22px;border-radius:6px;background:var(--inner);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none}
-.nr.warn{background:var(--accent-soft);color:var(--accent-text)}
-.lesson .f{font-size:14px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lesson .note{font-size:12px;font-weight:600;color:var(--accent-text);max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lesson .t{width:80px;text-align:right;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
-.sep{width:1px;background:var(--line);flex:none}
+.tt{display:grid;gap:8px;flex:none}
+.lesson{background:var(--inner);border-radius:10px;padding:8px 10px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lesson.warn{background:var(--accent-soft)}
+.lesson .t{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.nr{width:18px;height:18px;border-radius:5px;background:var(--card);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none}
+.lesson.warn .nr{color:var(--accent-text)}
+.lesson .f{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lesson .note{font-size:12px;font-weight:600;color:var(--accent-text);min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dates{flex:1;min-width:0;display:flex;flex-direction:column}
+.dates.two{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
 .date{display:flex;gap:10px;align-items:center;height:45px;border-bottom:1px solid var(--line);flex:none}
 .cal{width:34px;height:34px;border-radius:8px;background:var(--inner);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
 .cal span{font-size:9px;font-weight:700;color:var(--muted);line-height:1}
@@ -826,13 +826,14 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
     else if (this._cal.lessons === undefined) left = '<div class="msg">Stundenplan wird geladen …</div>';
     else if (!sd) left = '<div class="msg">Heute keine Schule</div>';
     else {
-      left = sd.lessons.slice(0, 8).map((l, i) => {
+      const list = sd.lessons.slice(0, 8);
+      left = `<div class="tt" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${list.map((l, i) => {
         const cur = l.start <= now && l.end > now;
-        return `<div class="lesson"${l.end < now ? ' style="opacity:.5"' : ''}><span class="nr${l.note || cur ? ' warn' : ''}">${i + 1}</span><span class="f">${esc(l.title)}</span>${l.note ? `<span class="note">${esc(l.note)}</span>` : ''}<span class="t">${hhmm(l.start)}–${hhmm(l.end)}</span></div>`;
-      }).join('');
+        return `<div class="lesson${l.note || cur ? ' warn' : ''}"${l.end < now ? ' style="opacity:.5"' : ''}><div class="t"><span class="nr">${i + 1}</span>${hhmm(l.start)}–${hhmm(l.end)}</div><div class="f">${esc(l.title)}</div><div class="note">${l.note ? esc(l.note) : ''}</div></div>`;
+      }).join('')}</div>`;
     }
     // Als Nächstes (rechts): morgen und die Schultermine in einer Liste
-    const days = Number(s.days) || 28; const max = Number(s.max) || 7;
+    const days = Number(s.days) || 28; const max = Number(s.max) || 8;
     const rows = [];
     const dp = this._calProblem('dates', 'Schultermine-Kalender');
     const tomorrowDay = addDays(now, 1);
@@ -875,7 +876,7 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
     if (!placed) rows.push(tomorrowRow);
     if (!dates.length && rows.length <= 1 && (Array.isArray(this._cal.dates) || Array.isArray(this._cal.kita))) rows.push('<div class="mu" style="padding:8px 0">Keine Termine in den nächsten Wochen</div>');
     this._set('school', `<div class="hd"><h2>${title}</h2><div class="row" style="gap:6px">${pills.join('')}</div></div>
-<div class="sch"><div class="les">${left}</div><div class="sep"></div><div class="dates"><h2 style="margin-bottom:2px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Schule'}</h2>${rows.join('')}</div></div>`);
+${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Schule'}</h2><div class="dates two">${rows.join('')}</div>`);
   }
 
   /** Nur KiTa eingetragen: Termine als Liste über die ganze Breite. */
