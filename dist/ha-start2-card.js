@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.10';
+const VERSION = '0.4.11';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -366,13 +366,13 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 .list h2{margin-top:4px}
 #school{flex:1}
 .tt{display:grid;gap:8px;flex:none}
-.lesson{background:var(--inner);border-radius:10px;padding:8px 10px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lesson{background:var(--inner);border-radius:8px;padding:5px 9px;min-width:0;display:flex;flex-direction:column;gap:1px}
 .lesson.warn{background:var(--accent-soft)}
-.lesson .t{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lesson .t{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .nr{width:18px;height:18px;border-radius:5px;background:var(--card);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none}
 .lesson.warn .nr{color:var(--accent-text)}
-.lesson .f{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lesson .note{font-size:12px;font-weight:600;color:var(--accent-text);min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lesson .f{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;font-weight:700;white-space:nowrap}
+.lesson .note{font-size:11px;font-weight:700;color:var(--accent-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dates{flex:1;min-width:0;display:flex;flex-direction:column}
 .dates.two{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
 .date{display:flex;gap:10px;align-items:center;height:45px;border-bottom:1px solid var(--line);flex:none}
@@ -884,7 +884,7 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
       const list = sd.lessons.slice(0, 8);
       left = `<div class="tt" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${list.map((l, i) => {
         const cur = l.start <= now && l.end > now;
-        return `<div class="lesson${l.note || cur ? ' warn' : ''}"${l.end < now ? ' style="opacity:.5"' : ''}><div class="t"><span class="nr">${i + 1}</span>${hhmm(l.start)}–${hhmm(l.end)}</div><div class="f">${esc(l.title)}</div><div class="note">${l.note ? esc(l.note) : ''}</div></div>`;
+        return `<div class="lesson${l.note || cur ? ' warn' : ''}"${l.end < now ? ' style="opacity:.5"' : ''}><div class="f"><span class="nr">${i + 1}</span><span class="cut">${esc(l.title)}</span></div><div class="t">${l.note ? `<span class="note">${esc(l.note)}</span>` : `${hhmm(l.start)}–${hhmm(l.end)}`}</div></div>`;
       }).join('')}</div>`;
     }
     // Als Nächstes (rechts): morgen und die Schultermine in einer Liste
