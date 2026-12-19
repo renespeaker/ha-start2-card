@@ -60,8 +60,8 @@ function makeHass(dark) {
   }));
   const CAL = {
     'calendar.stundenplan': lessons,
-    'calendar.schultermine': [ev('Letzter Schultag, Zeugnis', d(1, 8), d(1, 11, 30)), allDay('Weihnachtsferien', 2, 17), ev('Elternsprechtag', d(27, 15), d(27, 18)), allDay('Schwimmfest', 34)],
-    'calendar.kita': [ev('Ausflug Weihnachtsmarkt', d(0, 9), d(0, 12), 'bis 09:00 da sein'), ev('Weihnachtsfeier mit Eltern', d(4, 15), d(4, 17))],
+    'calendar.schultermine': [ev('Letzter Schultag, Zeugnis', d(1, 8), d(1, 11, 30)), allDay('Weihnachtsferien', 2, 17), ev('Elternsprechtag', d(27, 15), d(27, 18)), allDay('Schwimmfest', 25)],
+    'calendar.kita': [ev('Ausflug Weihnachtsmarkt', d(0, 9), d(0, 12), 'bis 09:00 da sein'), ev('Weihnachtsfeier mit Eltern', d(4, 15), d(4, 17)), allDay('Schließtag', 12)],
     'calendar.familie': [ev('Oma zum Essen', d(0, 18, 30), d(0, 20)), allDay('Weihnachtsbaum holen', 2), ev('Kino', d(-2, 19), d(-2, 21))],
     'calendar.alex': [ev('Zahnarzt', d(0, 16, 30), d(0, 17, 15)), ev('Laufen', d(1, 7), d(1, 8))],
     'calendar.sam': [ev('Elternabend Musikschule', d(1, 19), d(1, 20, 30)), ev('Friseur', d(-1, 15), d(-1, 16))],
@@ -80,11 +80,11 @@ function makeHass(dark) {
       'weather.forecast_home': st('cloudy', { temperature: 3.4, apparent_temperature: 0, wind_speed: 14, humidity: 88 }),
       'sun.sun': st('above_horizon', { next_rising: d(1, 8, 22).toISOString(), next_setting: d(0, 16, 28).toISOString() }),
       'sensor.fahrzeit_schule': st('15'), 'sensor.fahrzeit_kita': st('7'), 'sensor.fahrzeit_buero': st('16'),
-      'sensor.handy_alex_akku': st('82'), 'sensor.handy_sam_akku': st('64'), 'sensor.handy_mia_akku': st('41'), 'sensor.tablet_akku': st('14'),
+      'todo.einkauf': st('5', { friendly_name: 'Einkauf' }), 'sensor.handy_alex_akku': st('82'), 'sensor.handy_sam_akku': st('64'), 'sensor.handy_mia_akku': st('41'), 'sensor.tablet_akku': st('14'),
       ...Object.fromEntries(Object.keys(CAL).map((k) => [k, st('off')])),
     },
     callApi: async (method, path) => CAL[path.split('?')[0].replace('calendars/', '')] || [],
-    callWS: async () => ({}),
+    callWS: async () => ({ items: ['Milch', 'Brot', 'Äpfel', 'Kaffee', 'Backpapier'].map((summary) => ({ summary, status: 'needs_action' })) }),
     callService: () => {},
     connection: {
       subscribeMessage: (cb) => { setTimeout(() => cb({ forecast: hourly }), 10); return Promise.resolve(() => {}); },
