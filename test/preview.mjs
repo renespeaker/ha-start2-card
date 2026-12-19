@@ -18,6 +18,7 @@ const CONFIG = {
         { name: 'Zuhause' },
         { name: 'Schule', info: 'Mia', travel: 'sensor.fahrzeit_schule', usual: 12, arrive_by: '07:50', stay: 2 },
         { name: 'KiTa', info: 'Ben', travel: 'sensor.fahrzeit_kita', usual: 7, stay: 5 },
+        { name: 'Bäcker', travel: 4, usual: 4, stay: 3 },
         { name: 'Büro', info: 'Alex', travel: 'sensor.fahrzeit_buero', usual: 18 },
       ] },
       { name: 'Home-Office', stops: [

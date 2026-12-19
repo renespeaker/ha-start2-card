@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.11';
+const VERSION = '0.4.12';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -23,9 +23,9 @@ const DEFAULTS = {
   route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }
   map_url: '', // Verkehrslage als eingebettete Seite (z. B. verkehr.nrw oder Waze), leer = keine Karte
   school: null, // { name, lessons: calendar.x, dates: calendar.y, days: 28, max: 4 }
-  kita: null, // { name, calendar, days: 21 }
+  kita: null, // { name, calendar, days: 21, hide: [Wörter], routine: true } – routine: true blendet den Tagesablauf (wiederkehrende Termine) aus
   family: [], // [{ entity, name }] – Familienkalender, heute und morgen
-  batteries: [], // [{ entity, name }] – erscheinen nur, wenn ein Gerät unter 20 % ist oder keinen Wert liefert
+  batteries: [], // [{ entity, name }] – erscheinen nur, wenn ein Gerät unter 20 % ist; Geräte ohne Wert (nicht erreichbar) bleiben aus
   batteries_always: false, // true = Akkus immer zeigen
   shopping: 'auto', // To-do-Liste fürs Einkaufen (z. B. aus der Bring!-Integration): todo.x, 'auto' = selbst suchen, '' = aus
 };
@@ -74,8 +74,30 @@ function parseEvent(raw, cal = {}) {
   if (!s) return null;
   return {
     title: raw.summary || '(ohne Titel)', note: raw.description || raw.location || '', start: s.d,
-    end: e ? e.d : s.d, allDay: s.allDay, who: cal.name || '',
+    end: e ? e.d : s.d, allDay: s.allDay, who: cal.name || '', recurring: !!(raw.rrule || raw.recurrence_id),
   };
+}
+
+/**
+ * Tagesablauf aus einem Kalender entfernen (z. B. Freispiel, Mittagessen, Ruhezeit im KiTa-Kalender):
+ * Termine mit Uhrzeit, die sich wiederholen oder deren Titel an mindestens 3 Tagen vorkommt,
+ * dazu alles, was ein Wort aus `hide` im Titel trägt.
+ */
+function dropRoutine(events, hide = [], routine = true) {
+  const words = (Array.isArray(hide) ? hide : [hide]).filter(Boolean).map((w) => String(w).toLowerCase());
+  const days = new Map();
+  for (const e of events) {
+    if (e.allDay) continue;
+    const key = e.title.trim().toLowerCase();
+    if (!days.has(key)) days.set(key, new Set());
+    days.get(key).add(+startOfDay(e.start));
+  }
+  return events.filter((e) => {
+    const t = e.title.toLowerCase();
+    if (words.some((w) => t.includes(w))) return false;
+    if (!routine || e.allDay) return true;
+    return !(e.recurring || days.get(t.trim()).size >= 3);
+  });
 }
 
 /** Termine, die den Tag `day` berühren, ganztägige zuerst, dann nach Uhrzeit. */
@@ -338,8 +360,8 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .leg .who{font-size:12px;color:var(--muted)}
 .leg .min{font-size:34px;font-weight:800;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .leg .sub{font-size:13px;color:var(--muted)}
-.map{width:460px;flex:none;position:relative;border-radius:10px;overflow:hidden;background:var(--map)}
-.map iframe{position:absolute;left:0;top:0;width:154%;height:154%;border:0;transform:scale(.65);transform-origin:0 0;pointer-events:none}
+.map{width:230px;flex:none;position:relative;border-radius:10px;overflow:hidden;background:var(--map)}
+.map iframe{position:absolute;left:0;top:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
 .map .tag{position:absolute;padding:2px 8px;border-radius:999px;background:var(--card);font-size:11px;font-weight:700;color:var(--text)}
 .map .tag.src{right:8px;bottom:8px;font-weight:400;color:var(--muted)}
 button{font:inherit;cursor:pointer;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:10px}
@@ -527,7 +549,7 @@ class HaStart2Card extends HTMLElement {
       const days = Number(c.school.days) || 28;
       jobs.push(this._fetchCal(c.school.dates, monday, addDays(today, Math.max(days, 8))).then((r) => { this._cal.dates = r; }));
     }
-    if (c.kita && c.kita.calendar) jobs.push(this._fetchCal(c.kita.calendar, monday, addDays(today, Math.max(Number(c.kita.days) || 21, 8)), { name: c.kita.name }).then((r) => { this._cal.kita = r; }));
+    if (c.kita && c.kita.calendar) jobs.push(this._fetchCal(c.kita.calendar, monday, addDays(today, Math.max(Number(c.kita.days) || 21, 8)), { name: c.kita.name }).then((r) => { this._cal.kita = Array.isArray(r) ? dropRoutine(r, c.kita.hide, c.kita.routine !== false) : r; }));
     if (c.family.length) {
       jobs.push(Promise.all(c.family.map((f) => this._fetchCal(f.entity, monday, weekEnd, { name: f.name }).then((r) => ({ f, r }))))
         .then((all) => {
@@ -709,11 +731,12 @@ class HaStart2Card extends HTMLElement {
   /** Nächste Abholungen, früheste zuerst: [{ name, days, text }]. */
   _wasteItems() {
     const c = this._config; const now = new Date(); const today = startOfDay(now);
+    const pickedUp = now.getHours() >= 12; // ab Mittag ist die heutige Abholung vorbei, dann zählt die nächste
     const items = [];
     if (Array.isArray(this._cal.waste)) {
       const seen = new Set();
       this._cal.waste.map((e) => ({ name: e.title, days: Math.round((startOfDay(e.start) - today) / 86400000) }))
-        .filter((e) => e.days >= 0).sort((a, b) => a.days - b.days)
+        .filter((e) => e.days > 0 || (e.days === 0 && !pickedUp)).sort((a, b) => a.days - b.days)
         .forEach((e) => { if (!seen.has(e.name)) { seen.add(e.name); items.push({ ...e, text: dayWord(e.days) }); } });
     }
     for (const w of c.waste) {
@@ -721,7 +744,7 @@ class HaStart2Card extends HTMLElement {
       const name = w.name || (s && s.attributes.friendly_name) || w.entity;
       if (!s || BAD_STATES.includes(s.state)) continue;
       const days = wasteDays(s.state, s.attributes, now);
-      if (days != null && days >= 0) items.push({ name, days, text: dayWord(days) });
+      if (days != null && (days > 0 || (days === 0 && !pickedUp))) items.push({ name, days, text: dayWord(days) });
     }
     return items.sort((a, b) => a.days - b.days);
   }
@@ -867,11 +890,19 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
     if (!s) return this._renderKitaOnly(k, title);
     const now = new Date();
     const lessonsOk = s.lessons && Array.isArray(this._cal.lessons);
-    const sd = lessonsOk ? schoolDay(this._cal.lessons, now) : null;
-    // Kopfzeile: heute und morgen auf einen Blick
+    const today = lessonsOk ? schoolDay(this._cal.lessons, now) : null;
+    // Heute frei oder Schule schon aus: den nächsten Schultag zeigen statt einer leeren Fläche.
+    let sd = today && now < today.end ? today : null; let ahead = 0;
+    if (lessonsOk && !sd) {
+      for (let d = 1; d <= 9 && !sd; d++) { const n = schoolDay(this._cal.lessons, addDays(now, d)); if (n) { sd = n; ahead = d; } }
+    }
+    // Kopfzeile: welcher Tag gezeigt wird, mit Beginn und Schluss
     const pills = [];
     if (lessonsOk) {
-      pills.push(sd ? `<span class="chip warn"><span>Heute ${hhmm(sd.begin)} – <b>${hhmm(sd.end)}</b></span></span>` : '<span class="chip">Heute frei</span>');
+      const label = !ahead ? 'Heute' : ahead === 1 ? 'Morgen' : `${WD[sd.begin.getDay()]} ${ddmm(sd.begin)}`;
+      if (!today && !ahead) pills.push('<span class="chip">Heute frei</span>');
+      else if (sd) pills.push(`${!today ? '<span class="chip">Heute frei</span>' : ''}<span class="chip warn"><span>${label} ${hhmm(sd.begin)} – <b>${hhmm(sd.end)}</b></span></span>`);
+      else pills.push('<span class="chip">Schule aus</span>');
     }
     // Stundenplan (links)
     let left;
@@ -879,7 +910,7 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
     if (!s.lessons) left = '<div class="msg">Kein Stundenplan eingetragen (school.lessons)</div>';
     else if (lp) left = `<div class="msg hint">${esc(lp)}</div>`;
     else if (this._cal.lessons === undefined) left = '<div class="msg">Stundenplan wird geladen …</div>';
-    else if (!sd) left = '<div class="msg">Heute keine Schule</div>';
+    else if (!sd) left = '<div class="msg">Keine Schule in den nächsten Tagen</div>';
     else {
       const list = sd.lessons.slice(0, 8);
       left = `<div class="tt" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${list.map((l, i) => {
@@ -912,7 +943,8 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
       const extra = special.length ? special[0] : null;
       if (extra) dates = dates.filter((e) => e !== extra);
       const ti = t ? `Schule ${hhmm(t.begin)} – ${hhmm(t.end)}` : 'keine Schule';
-      tomorrowRow = row(tomorrowDay, esc(extra ? `${extra.title}` : ti), extra ? ti : '', 'morgen', 'warn');
+      // Steht morgen schon oben als Stundenplan, braucht es die Zeile nur für einen besonderen Termin.
+      if (ahead !== 1 || extra) tomorrowRow = row(tomorrowDay, esc(extra ? `${extra.title}` : ti), extra ? ti : '', 'morgen', 'warn');
     }
     if (dp) rows.push(`<div class="mu hint" style="padding:6px 0">${esc(dp)}</div>`);
     if (kp) rows.push(`<div class="mu hint" style="padding:6px 0">${esc(kp)}</div>`);
@@ -961,8 +993,8 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
       const s = this._state(b.entity); const v = this._number(b.entity);
       return { name: b.name || (s && s.attributes.friendly_name) || b.entity, v, st: batteryState(v), missing: !s };
     });
-    // Nur zeigen, wenn ein Gerät fast leer (rot) ist oder keinen Wert liefert; sonst blendet die Kachel sich aus.
-    const show = c.batteries_always ? items : items.filter((i) => i.st === 'bad' || i.st === 'none');
+    // Nur zeigen, wenn ein Gerät fast leer (rot) ist; Geräte ohne Wert sind meist nur gerade nicht erreichbar und bleiben aus.
+    const show = c.batteries_always ? items : items.filter((i) => i.st === 'bad');
     const el = this.shadowRoot.getElementById('batteries');
     if (el) el.style.display = show.length ? '' : 'none';
     this._fitBottom();
@@ -1091,4 +1123,4 @@ if (!window.customCards.some((c) => c.type === 'ha-start2-card')) {
 }
 console.info(`%c ha-start2-card %c ${VERSION} `, 'background:#F2B544;color:#0F1418;font-weight:700', 'background:#16202A;color:#fff');
 
-export { HaStart2Card, parseEvent, eventsForDay, schoolDay, untilWord, computeRoute, legState, batteryState, wasteDays, weatherHeadline, needUmbrella, isoWeek, VERSION };
+export { HaStart2Card, parseEvent, eventsForDay, schoolDay, dropRoutine, untilWord, computeRoute, legState, batteryState, wasteDays, weatherHeadline, needUmbrella, isoWeek, VERSION };
