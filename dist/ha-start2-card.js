@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.13';
+const VERSION = '0.4.14';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -21,6 +21,7 @@ const DEFAULTS = {
   waste_reminder: '14:00', // ab dieser Uhrzeit am Vortag erinnert die Kopfkarte ans Rausstellen; false = aus
   waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
   route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }
+  map_link: 'auto', // Antippen der Karte: Pfad einer Ansicht (z. B. /dashboard-wand/verkehr), 'auto' = Ansicht mit der ha-traffic-card im selben Dashboard, '' = aus
   map_url: '', // Verkehrslage als eingebettete Seite (z. B. verkehr.nrw oder Waze), leer = keine Karte
   school: null, // { name, lessons: calendar.x, dates: calendar.y, days: 28, max: 4 }
   kita: null, // { name, calendar, days: 21, hide: [Wörter], routine: true } – routine: true blendet den Tagesablauf (wiederkehrende Termine) aus
@@ -803,7 +804,7 @@ class HaStart2Card extends HTMLElement {
     if (c.map_url) {
       const worst = r.stops.slice(1).reduce((w, s) => Math.max(w, s.slow || 0), 0);
       const word = !r.complete ? 'Fahrzeit fehlt' : worst >= 10 ? 'Stau auf der Strecke' : worst >= 3 ? 'Strecke teils zäh' : 'Strecke frei';
-      map = `<div class="map"><iframe src="${esc(c.map_url)}" title="Verkehrslage" loading="lazy" referrerpolicy="no-referrer" tabindex="-1"></iframe>
+      map = `<div class="map"${c.map_link ? ' data-action="map" style="cursor:pointer"' : ''}><iframe src="${esc(c.map_url)}" title="Verkehrslage" loading="lazy" referrerpolicy="no-referrer" tabindex="-1"></iframe>
 <span class="tag" style="left:8px;top:8px">${esc(word)}</span><span class="tag src">Verkehrslage live</span></div>`;
     }
     this._set('route', `<div class="hd"><h2>${esc(free ? 'Fahrzeiten jetzt' : c.route.title || 'Pendeln heute')}${head}</h2><div class="row" style="gap:6px">${tabs}</div></div>
@@ -1140,6 +1141,31 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
       try { localStorage.setItem('ha-start2-card.variant', String(this._variant)); } catch (err) { /* ohne Merken weiter */ }
       this._renderTop(); this._renderRoute();
     }
+    if (el.dataset.action === 'map') this._openTraffic();
+  }
+
+  /** Zur Ansicht mit der Verkehrskarte springen (wie ein Navigations-Tipp in Home Assistant). */
+  async _openTraffic() {
+    let path = this._config.map_link;
+    if (path === 'auto') path = this._trafficPath || (this._trafficPath = await this._findTrafficView());
+    if (!path) return;
+    if (/^https?:/.test(path)) { window.open(path, '_blank'); return; }
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+  }
+
+  /** Sucht im aktuellen Dashboard die Ansicht, in der eine ha-traffic-card steckt. */
+  async _findTrafficView() {
+    const hass = this._hass;
+    if (!hass || !hass.callWS) return '';
+    const base = window.location.pathname.split('/')[1] || 'lovelace';
+    try {
+      const cfg = await hass.callWS({ type: 'lovelace/config', url_path: base === 'lovelace' ? null : base });
+      const has = (x) => !!x && typeof x === 'object' && (String(x.type || '').includes('ha-traffic-card') || Object.values(x).some((v) => (Array.isArray(v) ? v.some(has) : has(v))));
+      const views = (cfg && cfg.views) || [];
+      const i = views.findIndex(has);
+      return i < 0 ? '' : `/${base}/${views[i].path || i}`;
+    } catch (err) { return ''; }
   }
 }
 
