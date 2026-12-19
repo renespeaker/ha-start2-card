@@ -140,7 +140,7 @@ test('KiTa-Termine im Schulblock, Familie und Ladestand', async () => {
   assert.match(text('family'), /ganzt\.\s*Ausflug/);
   assert.match(text('family'), /Weg fehlt/);
   assert.match(text('batteries'), /Handy B laden/);
-  assert.match(text('batteries'), /82 %/);
+  assert.doesNotMatch(text('batteries'), /Handy A/);
   el.remove();
 });
 
@@ -269,5 +269,15 @@ test('NINA: schwere Warnung übernimmt die Kopfkarte, leichte als Chip', async (
   assert.match(t, /Unwetterwarnung Sturm/);
   assert.match(t, /DWD/);
   assert.match(t, /Glätte/);
+  el.remove();
+});
+
+test('Akkus: ausgeblendet, solange alle genug Ladung haben', async () => {
+  const el = document.createElement('ha-start2-card');
+  el.setConfig({ batteries: [{ entity: 'sensor.phone_a', name: 'Handy A' }] });
+  document.body.appendChild(el);
+  el.hass = fakeHass([]);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(el.shadowRoot.getElementById('batteries').style.display, 'none');
   el.remove();
 });

@@ -8,7 +8,7 @@ Eine Home-Assistant-Dashboard-Karte für den ersten Blick am Morgen. Oben steht,
 
 *Vorschau mit ausgedachten Beispieldaten. Personen, Termine und Strecken sind erfunden, die Verkehrskarte ist ein Platzhalter.*
 
-Stand 0.4.8. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.4.9. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 Gelesen wird von links nach rechts: Das Wetter steht links, daneben Schule und KiTa. Aufbau, Kopfkarte und Farben sind dieselben wie in den anderen Wall-Panel-Karten. Grün heißt frei oder voll geladen, Gelb heißt Achtung, Rot heißt Stau oder bald leer, Blau steht nur für Regen.
 
@@ -90,7 +90,7 @@ Alle Angaben sind freiwillig. Was fehlt, zeigt die Karte als kurzen Hinweis an d
 
 **Familie.** Termine aus allen `family`-Kalendern für heute und morgen, jeweils mit dem Namen des Kalenders.
 
-**Akkus.** Eine schmale Kachel unter dem Schulblock mit bis zu acht Akkusensoren in Prozent. Unter 50 % gelb, unter 20 % rot mit dem Hinweis „… laden“.
+**Akkus.** Erscheinen nur, wenn ein Gerät unter 20 % ist oder keinen Wert liefert, und zeigen dann nur diese Geräte (`batteries_always: true` zeigt immer alle). Unter 50 % gelb, unter 20 % rot mit dem Hinweis „… laden“.
 
 **Einkauf.** Neben den Akkus stehen die offenen Einträge der Einkaufsliste, etwa aus der Bring!-Integration. `shopping: auto` (Standard) sucht die To-do-Liste selbst (Integration Bring! oder Name mit Einkauf, Bring oder Shopping), `shopping: todo.x` legt sie fest, `shopping: false` blendet die Kachel aus.
 

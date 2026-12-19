@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.8';
+const VERSION = '0.4.9';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -25,7 +25,8 @@ const DEFAULTS = {
   school: null, // { name, lessons: calendar.x, dates: calendar.y, days: 28, max: 4 }
   kita: null, // { name, calendar, days: 21 }
   family: [], // [{ entity, name }] – Familienkalender, heute und morgen
-  batteries: [], // [{ entity, name }]
+  batteries: [], // [{ entity, name }] – erscheinen nur, wenn ein Gerät unter 20 % ist oder keinen Wert liefert
+  batteries_always: false, // true = Akkus immer zeigen
   shopping: 'auto', // To-do-Liste fürs Einkaufen (z. B. aus der Bring!-Integration): todo.x, 'auto' = selbst suchen, '' = aus
 };
 const LISTS = ['waste', 'family', 'batteries'];
@@ -383,8 +384,8 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 #kita{flex:1;gap:4px}
 #kita .tm{width:62px;font-size:13px}
 .brow{height:100px;flex:none;display:flex;gap:12px}
-#batteries{flex:1;gap:4px}
-#shopping{width:340px;flex:none;gap:4px}
+#batteries{width:340px;flex:none;gap:4px}
+#shopping{flex:1;min-width:0;gap:4px}
 #shopping .items{font-size:14px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .bats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 24px}
 .bat{display:flex;align-items:center;gap:6px;height:22px;min-width:0}
@@ -960,10 +961,15 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
       const s = this._state(b.entity); const v = this._number(b.entity);
       return { name: b.name || (s && s.attributes.friendly_name) || b.entity, v, st: batteryState(v), missing: !s };
     });
+    // Nur zeigen, wenn ein Gerät fast leer (rot) ist oder keinen Wert liefert; sonst blendet die Kachel sich aus.
+    const show = c.batteries_always ? items : items.filter((i) => i.st === 'bad' || i.st === 'none');
+    const el = this.shadowRoot.getElementById('batteries');
+    if (el) el.style.display = show.length ? '' : 'none';
+    if (!show.length) return;
     const low = items.filter((i) => i.st === 'bad');
     const chip = low.length ? `<span class="chip bad cut" style="max-width:200px">${esc(low.map((i) => i.name).join(', '))} laden</span>` : '';
     const color = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)', none: 'var(--line)' };
-    const rows = items.slice(0, 8).map((i) => `<div class="bat"><span class="n">${esc(i.name)}</span><div class="meter"><i style="width:${i.v == null ? 0 : Math.max(2, Math.min(100, i.v))}%;background:${color[i.st]}"></i></div>
+    const rows = show.slice(0, 4).map((i) => `<div class="bat"><span class="n">${esc(i.name)}</span><div class="meter"><i style="width:${i.v == null ? 0 : Math.max(2, Math.min(100, i.v))}%;background:${color[i.st]}"></i></div>
 <span class="v"${i.st === 'bad' ? ' style="color:var(--bad-text)"' : ''}>${i.missing ? '<span class="hint" style="font-size:11px">fehlt</span>' : i.v == null ? '–' : `${Math.round(i.v)} %`}</span></div>`).join('');
     this._set('batteries', `<div class="hd" style="min-height:22px"><h2>Akkus</h2>${chip}</div><div class="bats">${rows}</div>`);
   }
