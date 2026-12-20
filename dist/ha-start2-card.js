@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.15';
+const VERSION = '0.4.16';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -364,7 +364,6 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .map{width:230px;flex:none;position:relative;border-radius:10px;overflow:hidden;background:var(--map)}
 .map iframe{position:absolute;left:0;top:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
 .map .tag{position:absolute;padding:2px 8px;border-radius:999px;background:var(--card);font-size:11px;font-weight:700;color:var(--text)}
-.map .tag.src{right:8px;bottom:8px;font-weight:400;color:var(--muted)}
 button{font:inherit;cursor:pointer;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:10px}
 button.tab{height:28px;padding:0 12px;border-radius:999px;font-weight:600;font-size:12px}
 button.tab.on{border-color:var(--text);background:var(--text);color:var(--card)}
@@ -805,7 +804,7 @@ class HaStart2Card extends HTMLElement {
       const worst = r.stops.slice(1).reduce((w, s) => Math.max(w, s.slow || 0), 0);
       const word = !r.complete ? 'Fahrzeit fehlt' : worst >= 10 ? 'Stau auf der Strecke' : worst >= 3 ? 'Strecke teils zäh' : 'Strecke frei';
       map = `<div class="map"${c.map_link ? ' data-action="map" style="cursor:pointer"' : ''}><iframe src="${esc(c.map_url)}" title="Verkehrslage" loading="lazy" referrerpolicy="no-referrer" tabindex="-1"></iframe>
-<span class="tag" style="left:8px;top:8px">${esc(word)}</span><span class="tag src">Verkehrslage live</span></div>`;
+<span class="tag" style="left:8px;top:8px">${esc(word)}</span></div>`;
     }
     this._set('route', `<div class="hd"><h2>${esc(free ? 'Fahrzeiten jetzt' : c.route.title || 'Pendeln heute')}${head}</h2><div class="row" style="gap:6px">${tabs}</div></div>
 <div class="prow"><div class="legs" style="grid-template-columns:repeat(${Math.max(1, r.stops.length - 1)},minmax(0,1fr))">${legs}</div>${map}</div>`);
