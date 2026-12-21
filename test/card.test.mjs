@@ -203,7 +203,10 @@ test('Hilfsfunktionen', () => {
   const now = new Date(2026, 11, 17, 7, 0);
   const hourly = [9, 10, 11, 12, 13, 14, 15, 16].map((h) => ({ datetime: new Date(2026, 11, 17, h).toISOString(), precipitation: h >= 15 ? 0.6 : 0, condition: h >= 15 ? 'rainy' : 'cloudy' }));
   assert.equal(mod.weatherHeadline(now, hourly, 'cloudy'), 'Regen ab ca. 15 Uhr, bis dahin trocken');
-  assert.equal(mod.needUmbrella(now, hourly), true);
+  assert.equal(mod.needUmbrella(now, hourly), false, 'leichter Regen (0,6 mm) reicht nicht');
+  const heavy = hourly.map((h, i) => ({ ...h, precipitation: i === 6 ? 1.4 : h.precipitation }));
+  assert.equal(mod.needUmbrella(now, heavy), true, 'deutlicher Regen (1,4 mm)');
+  assert.equal(mod.needUmbrella(now, hourly, 0.5), true, 'Schwelle rain_min_mm einstellbar');
   assert.equal(mod.wasteDays('morgen', {}, now), 1);
 });
 
@@ -245,7 +248,9 @@ test('Regen: Hinweis auf Schirm oder Jacke auch in der Kopfkarte', async () => {
   assert.match(text('top'), /Matschhose/);
   const now = new Date(2026, 11, 17, 7, 0);
   const likely = [9, 10].map((h) => ({ datetime: new Date(2026, 11, 17, h).toISOString(), precipitation: 0, precipitation_probability: h === 10 ? 70 : 10, condition: 'cloudy' }));
-  assert.equal(mod.needUmbrella(now, likely), true);
+  assert.equal(mod.needUmbrella(now, likely), false, 'nur wahrscheinlich, aber kein Regen in mm');
+  const sure = likely.map((h) => ({ ...h, precipitation: 0.6, precipitation_probability: 85 }));
+  assert.equal(mod.needUmbrella(now, sure), true, 'sehr sicherer Regen');
   el.remove();
 });
 

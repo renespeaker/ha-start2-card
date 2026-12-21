@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.16';
+const VERSION = '0.4.17';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -17,7 +17,8 @@ const DEFAULTS = {
   sun: 'sun.sun',
   waste_calendar: '', // Kalender der Müllabfuhr
   warnings: 'auto', // NINA-Warnungen: 'auto' = Warn-Sensoren der NINA-Integration selbst finden, Liste von binary_sensor.x, false = aus
-  rain_hint: 'Schirm, Jacke, Matschhose', // Hinweis bei Regen (in Kopfkarte und Wetter)
+  rain_hint: 'Schirm, Jacke, Matschhose', // Hinweis bei deutlichem Regen (in Kopfkarte und Wetter)
+  rain_min_mm: 1, // ab so viel Regen (mm in einer Stunde, nächste 12 Stunden) erscheint der Hinweis
   waste_reminder: '14:00', // ab dieser Uhrzeit am Vortag erinnert die Kopfkarte ans Rausstellen; false = aus
   waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
   route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }
@@ -236,9 +237,17 @@ function weatherHeadline(now, hourly, conditionNow) {
 }
 
 /** Schirm nötig, wenn es in den nächsten 12 Stunden regnet oder Regen sehr wahrscheinlich ist (ab 60 %). */
-function needUmbrella(now, hourly) {
+/** Starker Niederschlag laut aktuellem Zustand (Nieselregen und leichter Regen zählen nicht). */
+const HEAVY_CONDITIONS = ['pouring', 'hail', 'lightning-rainy'];
+
+/**
+ * Schirm nötig? Nur bei deutlichem Regen in den nächsten 12 Stunden: eine Stunde mit mindestens `minMm` mm
+ * (Standard 1 mm), Starkregen/Hagel/Gewitter oder sehr sicherem Regen (ab 80 % und mindestens 0,5 mm).
+ */
+function needUmbrella(now, hourly, minMm = 1) {
   const t0 = now.getTime();
-  return normHourly(hourly).some((h) => h.t + 3600000 > t0 && h.t <= t0 + 12 * 3600000 && (isWet(h) || (h.prob != null && h.prob >= 60)));
+  return normHourly(hourly).some((h) => h.t + 3600000 > t0 && h.t <= t0 + 12 * 3600000
+    && (h.mm >= minMm || HEAVY_CONDITIONS.includes(h.cond) || (h.prob != null && h.prob >= 80 && h.mm >= 0.5)));
 }
 
 const CLOUD = 'M18 50h30a11 11 0 0 0 1-22 15 15 0 0 0-29-3 12.5 12.5 0 0 0-2 25z';
@@ -744,7 +753,7 @@ class HaStart2Card extends HTMLElement {
     const small = warns.filter((x) => x !== big);
     const warnChip = small.length ? `<span class="chip ${small[0].level >= 2 ? 'warn' : ''} big cut" style="max-width:300px">${ICON_WARN_S}${esc(small[0].headline)}${small.length > 1 ? ` +${small.length - 1}` : ''}</span>` : '';
     const w = this._state(c.weather);
-    const rain = w && (WET_CONDITIONS.includes(w.state) || needUmbrella(now, this._hourly));
+    const rain = w && (HEAVY_CONDITIONS.includes(w.state) || needUmbrella(now, this._hourly, Number(c.rain_min_mm) || 1));
     const rainChip = rain ? `<span class="chip rain">${ICON_UMBRELLA}${esc(c.rain_hint)}</span>` : '';
     this._set('top', `<div class="sign ${state}">${icon}</div>
 <div style="flex:1;min-width:0"><div class="ttl">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div><div class="row" style="gap:8px;flex:none;flex-direction:column;align-items:flex-end">${warnChip}${rainChip}</div>
@@ -822,7 +831,7 @@ class HaStart2Card extends HTMLElement {
     const cond = w.state === 'sunny' && night ? 'clear-night' : w.state;
     const temp = num(a.temperature);
     const feels = num(a.apparent_temperature);
-    const umbrella = needUmbrella(now, this._hourly) || WET_CONDITIONS.includes(w.state);
+    const umbrella = needUmbrella(now, this._hourly, Number(this._config.rain_min_mm) || 1) || HEAVY_CONDITIONS.includes(w.state);
     const hl = weatherHeadline(now, this._hourly, w.state);
     const feel = [feels == null ? '' : `gefühlt ${fmtNum(feels)}°`, CONDITIONS[w.state] || ''].filter(Boolean).join(' · ');
     this._set('weather', `<div class="hd"><h2>Wetter heute</h2>${umbrella ? `<span class="chip warn">${esc(this._config.rain_hint)}</span>` : ''}</div>
