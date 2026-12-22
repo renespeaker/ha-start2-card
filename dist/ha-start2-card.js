@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.18';
+const VERSION = '0.4.19';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -23,6 +23,8 @@ const DEFAULTS = {
   waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
   route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }
   map_link: 'auto', // Antippen der Karte: Pfad einer Ansicht (z. B. /dashboard-wand/verkehr), 'auto' = Ansicht mit der Verkehrskarte (traffic-card) suchen, '' = aus
+  weather_link: 'auto', // Antippen von „Wetter heute“: Pfad einer Ansicht, 'auto' = Ansicht mit der Wetterkarte (ha-weather-card) suchen, '' = aus
+  week_link: 'auto', // Antippen von „Diese Woche“: Pfad einer Ansicht, 'auto' = Ansicht mit der Kalender-Karte (ha-cal-card) in der Wochenansicht, '' = aus
   map_url: '', // Verkehrslage als eingebettete Seite (z. B. verkehr.nrw oder Waze), leer = keine Karte
   school: null, // { name, lessons: calendar.x, dates: calendar.y, days: 28, max: 4 }
   kita: null, // { name, calendar, days: 21, hide: [Wörter], routine: true } – routine: true blendet den Tagesablauf (wiederkehrende Termine) aus
@@ -441,6 +443,9 @@ const ICON_WARN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" s
 const ICON_WARN_S = ICON_WARN.replace('width="34" height="34"', 'width="16" height="16" style="margin-right:6px;flex:none"');
 const ICON_SUN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 
+/** Kartentypen, nach denen link: 'auto' sucht. */
+const LINK_TYPES = { map: /(^|:)(ha-)?traffic-card$/, weather: /(^|:)ha-weather-card$/, week: /(^|:)ha-cal-card$/ };
+
 class HaStart2Card extends HTMLElement {
   constructor() {
     super();
@@ -599,13 +604,13 @@ class HaStart2Card extends HTMLElement {
   <section class="card" id="top"></section>
   <section class="card" id="route"></section>
   <div class="mid">
-    <div class="lcol"><section class="card" id="weather"></section><section class="card grow list" id="family"></section></div>
+    <div class="lcol"><section class="card" id="weather"${c.weather_link ? ' data-action="weather" style="cursor:pointer"' : ''}></section><section class="card grow list" id="family"></section></div>
     <div class="rcol">
       <section class="card" id="school"></section>
       <div class="brow"><section class="card" id="batteries"></section><section class="card" id="shopping"></section></div>
     </div>
   </div>
-  <section class="card" id="week"></section>
+  <section class="card" id="week"${c.week_link ? ' data-action="week" style="cursor:pointer"' : ''}></section>
 </div>`;
     this._built = true;
     this._fit();
@@ -1153,13 +1158,24 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
       try { localStorage.setItem('ha-start2-card.variant', String(this._variant)); } catch (err) { /* ohne Merken weiter */ }
       this._renderTop(); this._renderRoute();
     }
-    if (el.dataset.action === 'map') this._openTraffic();
+    if (el.dataset.action === 'map') this._go('map');
+    if (el.dataset.action === 'weather') this._go('weather');
+    if (el.dataset.action === 'week') this._go('week');
   }
 
-  /** Zur Ansicht mit der Verkehrskarte springen (wie ein Navigations-Tipp in Home Assistant). */
-  async _openTraffic() {
-    let path = this._config.map_link;
-    if (path === 'auto') path = this._trafficPath || (this._trafficPath = await this._findTrafficView());
+  /**
+   * Zu einer anderen Ansicht springen (wie ein Navigations-Tipp in Home Assistant):
+   * map = Verkehrskarte, weather = Wetterkarte, week = Kalender-Karte in der Wochenansicht.
+   */
+  async _go(what) {
+    const c = this._config;
+    let path = c[`${what}_link`];
+    if (path === 'auto') {
+      this._paths = this._paths || {};
+      if (!this._paths[what]) this._paths[what] = await this._findView(LINK_TYPES[what]);
+      path = this._paths[what];
+      if (path && what === 'week') path += '?view=week';
+    }
     if (!path) return;
     if (/^https?:/.test(path)) { window.open(path, '_blank'); return; }
     window.history.pushState(null, '', path);
@@ -1167,13 +1183,13 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
   }
 
   /**
-   * Sucht die Ansicht mit der Verkehrskarte (Typ custom:traffic-card bzw. custom:ha-traffic-card):
+   * Sucht die Ansicht mit einer Karte, deren Typ zu re passt (z. B. custom:traffic-card):
    * zuerst im aktuellen Dashboard, dann in den übrigen Dashboards.
    */
-  async _findTrafficView() {
+  async _findView(re) {
     const hass = this._hass;
     if (!hass || !hass.callWS) return '';
-    const has = (x) => !!x && typeof x === 'object' && (/(^|:)(ha-)?traffic-card$/.test(String(x.type || '')) || Object.values(x).some((v) => (Array.isArray(v) ? v.some(has) : has(v))));
+    const has = (x) => !!x && typeof x === 'object' && (re.test(String(x.type || '')) || Object.values(x).some((v) => (Array.isArray(v) ? v.some(has) : has(v))));
     const look = async (base) => {
       try {
         const cfg = await hass.callWS({ type: 'lovelace/config', url_path: base === 'lovelace' ? null : base });

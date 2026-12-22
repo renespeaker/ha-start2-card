@@ -392,3 +392,23 @@ test('Pendeln: Gesamtdauer und Ankunft in der Überschrift', async () => {
   // Schule 14 min + Büro 12 min = 26 min
   assert.match(text('route'), /gesamt 26 min · an Büro \d\d:\d\d/);
 });
+
+test('Sprünge: Wetter zur Wetterkarte, Diese Woche zur Kalender-Wochenansicht', async () => {
+  history.replaceState(null, '', '/dashboard-wand/start');
+  const el = document.createElement('ha-start2-card');
+  el.setConfig(CONFIG);
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  hass.callWS = async (msg) => {
+    if (msg.type === 'lovelace/config') return { views: [{ path: 'start', cards: [{ type: 'custom:ha-start2-card' }] }, { path: 'wetter', cards: [{ type: 'custom:ha-weather-card' }] }, { path: 'kalender', cards: [{ type: 'custom:ha-cal-card' }] }] };
+    return { items: [] };
+  };
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 20));
+  el.shadowRoot.getElementById('weather').click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(window.location.pathname, '/dashboard-wand/wetter');
+  el.shadowRoot.getElementById('week').click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(window.location.pathname + window.location.search, '/dashboard-wand/kalender?view=week');
+});
