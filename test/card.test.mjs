@@ -361,7 +361,7 @@ test('freier Tag: Kopfkarte ohne Losfahren, Pendeln als Fahrzeiten jetzt', async
   assert.match(top, /Heute frei/);
   assert.match(top, /Schule wieder \S+ 08:00/);
   assert.doesNotMatch(top, /Losfahren|Fahrzeit fehlt/);
-  assert.match(route, /Fahrzeiten jetzt · nächster Schultag/);
+  assert.match(route, /Fahrzeiten jetzt · gesamt \d+ min · nächster Schultag/);
   assert.doesNotMatch(route, /bis 23:59/);
 });
 
@@ -385,4 +385,10 @@ test('Verkehrskarte: Antippen springt zur Ansicht mit der ha-traffic-card', asyn
   assert.equal(asked, 'dashboard-wand');
   assert.equal(window.location.pathname, '/dashboard-wand/verkehr');
   assert.ok(fired);
+});
+
+test('Pendeln: Gesamtdauer und Ankunft in der Überschrift', async () => {
+  const { text } = await mount();
+  // Schule 14 min + Büro 12 min = 26 min
+  assert.match(text('route'), /gesamt 26 min · an Büro \d\d:\d\d/);
 });
