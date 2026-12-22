@@ -8,7 +8,7 @@ Eine Home-Assistant-Dashboard-Karte für den ersten Blick am Morgen. Oben steht,
 
 *Vorschau mit ausgedachten Beispieldaten. Personen, Termine und Strecken sind erfunden, die Verkehrskarte ist ein Platzhalter.*
 
-Stand 0.4.18. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
+Stand 0.4.19. Die Karte ist eine einzelne Datei ohne Build-Schritt. Geprüft ist sie mit nachgebildeten Home-Assistant-Daten (`npm test`) und als Bild im Browser, noch nicht an einer echten Installation.
 
 Gelesen wird von links nach rechts: Das Wetter steht links, daneben Schule und KiTa. Aufbau, Kopfkarte und Farben sind dieselben wie in den anderen Wall-Panel-Karten. Grün heißt frei oder voll geladen, Gelb heißt Achtung, Rot heißt Stau oder bald leer, Blau steht nur für Regen.
 
@@ -26,6 +26,8 @@ type: custom:ha-start2-card
 weather: weather.forecast_home
 waste_calendar: calendar.abfall
 map_url: https://example.org/verkehrskarte   # optional, eingebettete Verkehrslage
+weather_link: auto                          # Tipp auf Wetter: Ansicht mit der Wetterkarte
+week_link: auto                             # Tipp auf „Diese Woche“: Kalender-Karte, Wochenansicht
 route:
   buffer: 5
   variants:
@@ -83,6 +85,8 @@ Alle Angaben sind freiwillig. Was fehlt, zeigt die Karte als kurzen Hinweis an d
 **Warnungen (NINA).** Mit der NINA-Integration erscheinen amtliche Warnungen automatisch (`warnings: auto`, oder eine Liste von `binary_sensor.…`, `warnings: false` = aus). Schwere und extreme Warnungen übernehmen die Kopfkarte mit Überschrift, Ende und Absender; leichtere stehen als Hinweis neben dem Titel.
 
 **Pendeln.** Für jeden Halt nach dem Start gibt es eine Kachel mit der Fahrzeit vom vorigen Halt, der Ankunftszeit und der Abweichung von der üblichen Fahrzeit `usual`. `travel` ist ein Sensor in Minuten (zum Beispiel aus der Waze-Integration) oder eine feste Zahl. In der Überschrift stehen Abfahrt, Gesamtdauer (alle Fahrten plus Aufenthalte `stay`) und Ankunft am letzten Halt, etwa „ab Zuhause 07:30 · gesamt 32 min · an Büro 08:02“. Mehrere Varianten (`variants`) erscheinen als Umschalter oben rechts, die Wahl merkt sich das Gerät. Mit `map_url` erscheint rechts eine schmale eingebettete Verkehrskarte (Platz für bis zu vier Kacheln daneben), darüber ein Hinweis „Strecke frei“, „teils zäh“ oder „Stau“ aus den Fahrzeiten. Ein Tipp auf die Karte springt zur Ansicht mit der Verkehrskarte (`custom:traffic-card`), zuerst im selben Dashboard, sonst in den anderen; `map_link: /dashboard-x/verkehr` legt das Ziel fest, `map_link: false` schaltet es ab.
+
+**Sprünge.** Ein Tipp auf „Wetter heute“ springt zur Ansicht mit der Wetterkarte (`ha-weather-card`), ein Tipp auf „Diese Woche“ zur Ansicht mit der Kalender-Karte (`ha-cal-card`), dort gleich in die Wochenansicht (`?view=week`, ab ha-cal-card 0.2.5). Gesucht wird wie bei der Verkehrskarte; `weather_link` und `week_link` legen das Ziel fest (z. B. `/dashboard-x/kalender?view=week`), `false` schaltet den Sprung ab.
 
 **Wetter.** Dieselben Zeichen und dieselbe Aussage wie die Wetterkarte (ha-weather-card): Temperatur, gefühlte Temperatur, ein Satz wie „Regen ab ca. 15 Uhr, bis dahin trocken“ und der Verlauf der nächsten Stunden mit Temperaturkurve, Regenbalken und Regenwahrscheinlichkeit. Der Regenhinweis erscheint, wenn es regnet oder in den nächsten 12 Stunden Regen kommt oder sehr wahrscheinlich ist.
 
