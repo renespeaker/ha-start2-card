@@ -412,3 +412,24 @@ test('Sprünge: Wetter zur Wetterkarte, Diese Woche zur Kalender-Wochenansicht',
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(window.location.pathname + window.location.search, '/dashboard-wand/kalender?view=week');
 });
+
+test('abends vor einem freien Tag: kein „Morgen losfahren“, sondern „Morgen frei“', async () => {
+  const el = document.createElement('ha-start2-card');
+  const route = { variants: [{ name: 'Büro', stops: [{ name: 'Start' }, { name: 'Schule', travel: 'sensor.leg_school', usual: 10, arrive_by: '00:00' }, { name: 'Büro', travel: 12 }] }] };
+  el.setConfig({ ...CONFIG, waste_calendar: '', route });
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  const base = hass.callApi;
+  // heute Schule (schon vorbei), morgen keine, übermorgen wieder
+  hass.callApi = async (m, path) => (path.startsWith('calendars/calendar.lessons')
+    ? [{ summary: 'Mathe', start: { dateTime: at(0, 0, 1) }, end: { dateTime: at(0, 0, 2) } }, { summary: 'Mathe', start: { dateTime: at(2, 8) }, end: { dateTime: at(2, 9) } }]
+    : base(m, path));
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 20));
+  const top = el.shadowRoot.getElementById('top').textContent.replace(/\s+/g, ' ');
+  const routeText = el.shadowRoot.getElementById('route').textContent.replace(/\s+/g, ' ');
+  assert.match(top, /Morgen frei/);
+  assert.match(top, /Schule wieder \S+ 08:00/);
+  assert.doesNotMatch(top, /losfahren|Schulschluss/i);
+  assert.match(routeText, /Fahrzeiten jetzt/);
+});
