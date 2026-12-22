@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.19';
+const VERSION = '0.4.20';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -685,6 +685,21 @@ class HaStart2Card extends HTMLElement {
     return now.getDay() % 6 === 0 ? { next: null } : null;
   }
 
+  /**
+   * Kein Pendeln: heute frei (wie _freeDay) oder abends, wenn die Karte schon für morgen plant
+   * und morgen keine Schule ist (Ferien, Feiertag, Wochenende). { next, tomorrow } oder null.
+   */
+  _noCommute(r) {
+    const free = this._freeDay();
+    if (free) return free;
+    const c = this._config; const l = this._cal.lessons;
+    if (!r || !r.tomorrow || !(c.school && c.school.lessons && Array.isArray(l))) return null;
+    const now = new Date();
+    if (schoolDay(l, addDays(now, 1))) return null;
+    for (let d = 2; d <= 21; d++) { const n = schoolDay(l, addDays(now, d)); if (n) return { next: n.begin, tomorrow: true }; }
+    return { next: null, tomorrow: true };
+  }
+
   _todayLessons() {
     const l = this._cal.lessons;
     return Array.isArray(l) ? schoolDay(l, new Date()) : null;
@@ -696,14 +711,14 @@ class HaStart2Card extends HTMLElement {
     const c = this._config; const now = new Date();
     const r = this._route();
     let state = 'none'; let icon = ICON_SUN; let title; const sub = [];
-    const free = this._freeDay();
+    const free = this._noCommute(r);
     if (free) {
-      // Freier Tag: kein Losfahren, dafür was heute ansteht und wann die Schule wieder losgeht.
+      // Freier Tag (heute oder, abends, morgen): kein Losfahren, dafür was ansteht und wann die Schule wieder losgeht.
       title = `Guten ${now.getHours() < 11 ? 'Morgen' : now.getHours() < 18 ? 'Tag' : 'Abend'}`;
-      sub.push('Heute frei');
+      sub.push(free.tomorrow ? 'Morgen frei' : 'Heute frei');
       const fam = (Array.isArray(this._cal.family) ? this._cal.family : []).filter((e) => !e.allDay && dayDiff(e.start, now) === 0 && e.end > now).sort((a, b) => a.start - b.start);
       if (fam.length) sub.push(`${hhmm(fam[0].start)} ${fam[0].title}`);
-      if (free.next) sub.push(`Schule wieder ${dayDiff(free.next, now) === 1 ? 'morgen' : WD_LONG[free.next.getDay()]} ${hhmm(free.next)}`);
+      if (free.next) { const dd = dayDiff(free.next, now); sub.push(`Schule wieder ${dd === 1 ? 'morgen' : dd > 6 ? `${WD_LONG[free.next.getDay()]} ${ddmm(free.next)}` : WD_LONG[free.next.getDay()]} ${hhmm(free.next)}`); }
     } else if (r && r.complete) {
       icon = ICON_CAR;
       state = r.late ? 'bad' : r.delay >= 10 ? 'bad' : r.delay >= 3 ? 'warn' : 'good';
@@ -720,7 +735,7 @@ class HaStart2Card extends HTMLElement {
       title = `Guten ${now.getHours() < 11 ? 'Morgen' : now.getHours() < 18 ? 'Tag' : 'Abend'}`;
     }
     const sd = this._todayLessons();
-    if (sd && c.school) sub.push(`Schulschluss ${c.school.name ? `${c.school.name} ` : ''}${hhmm(sd.end)}`);
+    if (sd && c.school && sd.end > now) sub.push(`Schulschluss ${c.school.name ? `${c.school.name} ` : ''}${hhmm(sd.end)}`);
 
     let waste = '';
     if (c.waste_calendar || c.waste.length) {
@@ -794,7 +809,7 @@ class HaStart2Card extends HTMLElement {
     const r = this._route();
     const variants = c.route.variants;
     const tabs = variants.length > 1 ? variants.map((x, i) => `<button class="tab${i === this._variant ? ' on' : ''}" data-action="variant" data-i="${i}">${esc(x.name || `Variante ${i + 1}`)}</button>`).join('') : '';
-    const free = this._freeDay();
+    const free = this._noCommute(this._route());
     const nd = free && free.next;
     // Gesamtdauer: alle Teilstrecken plus Aufenthalte, dazu die Ankunft am letzten Halt.
     const last = r.stops[r.stops.length - 1];
