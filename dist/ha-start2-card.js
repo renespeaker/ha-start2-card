@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.17';
+const VERSION = '0.4.18';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -791,7 +791,11 @@ class HaStart2Card extends HTMLElement {
     const tabs = variants.length > 1 ? variants.map((x, i) => `<button class="tab${i === this._variant ? ' on' : ''}" data-action="variant" data-i="${i}">${esc(x.name || `Variante ${i + 1}`)}</button>`).join('') : '';
     const free = this._freeDay();
     const nd = free && free.next;
-    const head = free ? (nd ? ` · nächster Schultag ${WD[nd.getDay()]} ${ddmm(nd)}` : '') : r.complete && r.depart ? ` · ab ${esc(r.stops[0].name)} ${hhmm(r.depart)}` : '';
+    // Gesamtdauer: alle Teilstrecken plus Aufenthalte, dazu die Ankunft am letzten Halt.
+    const last = r.stops[r.stops.length - 1];
+    const total = r.complete && r.total != null && r.stops.length > 1 ? ` · gesamt ${Math.round(r.total)} min` : '';
+    const head = free ? `${total}${nd ? ` · nächster Schultag ${WD[nd.getDay()]} ${ddmm(nd)}` : ''}`
+      : r.complete && r.depart ? ` · ab ${esc(r.stops[0].name)} ${hhmm(r.depart)}${total}${last && last.eta ? ` · an ${esc(last.name)} ${hhmm(last.eta)}` : ''}` : '';
     const legs = r.stops.slice(1).map((s) => {
       let chip = '';
       if (s.minutes == null) chip = '<span class="chip bad">keine Daten</span>';
