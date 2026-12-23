@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.20';
+const VERSION = '0.4.21';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -338,6 +338,11 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .mu{color:var(--muted)}
 .num{font-weight:700;font-variant-numeric:tabular-nums}
 .cut{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mq{display:block;min-width:0;overflow:hidden;white-space:nowrap}
+.mqi{display:inline-block;padding-right:6px}
+.mq.run .mqi{animation:mq var(--mqd,8s) ease-in-out infinite alternate}
+@keyframes mq{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--mqx,0))}}
+@media (prefers-reduced-motion:reduce){.mq.run .mqi{animation:none}.mq{text-overflow:ellipsis}}
 .grow{flex:1;min-height:0}
 .row{display:flex;align-items:center;gap:12px;min-width:0}
 .msg{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);text-align:center}
@@ -771,13 +776,27 @@ class HaStart2Card extends HTMLElement {
       sub.splice(0, sub.length, ...[big.expires ? `bis ${dayDiff(big.expires, now) === 0 ? hhmm(big.expires) : `${WD[big.expires.getDay()]} ${hhmm(big.expires)}`}` : '', big.sender].filter(Boolean));
     }
     const small = warns.filter((x) => x !== big);
-    const warnChip = small.length ? `<span class="chip ${small[0].level >= 2 ? 'warn' : ''} big cut" style="max-width:300px">${ICON_WARN_S}${esc(small[0].headline)}${small.length > 1 ? ` +${small.length - 1}` : ''}</span>` : '';
+    // Lange Warntexte laufen als Laufschrift durch (siehe _marquee), statt abgeschnitten zu werden.
+    const warnChip = small.length ? `<span class="chip ${small[0].level >= 2 ? 'warn' : ''} big" style="max-width:380px">${ICON_WARN_S}<span class="mq"><span class="mqi">${esc(small[0].headline)}</span></span>${small.length > 1 ? `<span style="flex:none;margin-left:6px">+${small.length - 1}</span>` : ''}</span>` : '';
     const w = this._state(c.weather);
     const rain = w && (HEAVY_CONDITIONS.includes(w.state) || needUmbrella(now, this._hourly, Number(c.rain_min_mm) || 1));
     const rainChip = rain ? `<span class="chip rain">${ICON_UMBRELLA}${esc(c.rain_hint)}</span>` : '';
     this._set('top', `<div class="sign ${state}">${icon}</div>
 <div style="flex:1;min-width:0"><div class="ttl">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div><div class="row" style="gap:8px;flex:none;flex-direction:column;align-items:flex-end">${warnChip}${rainChip}</div>
 <div class="field">${waste}<div><h2>${esc(WD_LONG[now.getDay()])}, ${ddmm(now)}</h2><div class="clock">${hhmm(now)}</div></div></div>`);
+    this._marquee();
+  }
+
+  /** Laufschrift: Text, der nicht in sein Feld passt, langsam hin- und zurückschieben (ca. 40 px pro Sekunde). */
+  _marquee() {
+    const run = () => this.shadowRoot.querySelectorAll('.mq').forEach((box) => {
+      const inner = box.firstElementChild;
+      const over = inner ? inner.scrollWidth - box.clientWidth : 0;
+      box.classList.toggle('run', over > 4);
+      if (over > 4) { box.style.setProperty('--mqx', `-${over}px`); box.style.setProperty('--mqd', `${Math.max(4, over / 40 + 3).toFixed(1)}s`); }
+    });
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run); else run();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(run).catch(() => {}); // nach dem Laden der Schrift neu messen
   }
 
   /** Nächste Abholungen, früheste zuerst: [{ name, days, text }]. */
