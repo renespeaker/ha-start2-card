@@ -433,3 +433,23 @@ test('abends vor einem freien Tag: kein „Morgen losfahren“, sondern „Morge
   assert.doesNotMatch(top, /losfahren|Schulschluss/i);
   assert.match(routeText, /Fahrzeiten jetzt/);
 });
+
+test('Pendeln: Sensor ohne Wert nimmt letzten Wert aus dem Verlauf, sonst die übliche Zeit', async () => {
+  const el = document.createElement('ha-start2-card');
+  const route = { variants: [{ name: 'Büro', stops: [{ name: 'Start' }, { name: 'Schule', travel: 'sensor.leg_off', usual: 10 }, { name: 'Büro', travel: 'sensor.leg_off2', usual: 14 }] }] };
+  el.setConfig({ ...CONFIG, route });
+  document.body.appendChild(el);
+  const hass = fakeHass([]);
+  hass.states['sensor.leg_off'] = { state: 'unavailable', attributes: {} };
+  hass.states['sensor.leg_off2'] = { state: 'unavailable', attributes: {} };
+  const base = hass.callApi;
+  hass.callApi = async (m, path) => (path.startsWith('history/period')
+    ? (path.includes('leg_off2') ? [[]] : [[{ state: '11', last_changed: new Date(Date.now() - 3600000).toISOString() }, { state: 'unavailable' }]])
+    : base(m, path));
+  el.hass = hass;
+  await new Promise((r) => setTimeout(r, 30));
+  const route2 = el.shadowRoot.getElementById('route').textContent.replace(/\s+/g, ' ');
+  assert.match(route2, /Schule.*Stand \d\d:\d\d.*11 ?min/);
+  assert.match(route2, /Büro.*geschätzt.*14 ?min/);
+  assert.doesNotMatch(route2, /keine Daten/);
+});

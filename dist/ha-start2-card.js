@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.21';
+const VERSION = '0.4.22';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -647,6 +647,47 @@ class HaStart2Card extends HTMLElement {
 
   _state(entity) { return entity && this._hass ? this._hass.states[entity] : undefined; }
 
+  /**
+   * Fahrzeit einer Teilstrecke. Liefert der Sensor gerade nichts (z. B. nach einem Neustart oder wenn Waze kurz
+   * nicht antwortet), nimmt die Karte den letzten Wert der letzten 6 Stunden (src 'last', at = Zeitpunkt),
+   * sonst die übliche Zeit usual (src 'usual'). { minutes, src, at }.
+   */
+  _travel(s) {
+    if (typeof s.travel === 'number') return { minutes: s.travel, src: 'fixed' };
+    const live = this._number(s.travel);
+    if (live != null) return { minutes: live, src: 'live' };
+    const last = this._lastKnown(s.travel);
+    if (last) return { minutes: last.value, src: 'last', at: last.at };
+    if (s.usual != null && Number.isFinite(Number(s.usual))) return { minutes: Number(s.usual), src: 'usual' };
+    return { minutes: null, src: 'none' };
+  }
+
+  /** Letzter Zahlenwert eines Sensors aus dem Verlauf (6 Stunden), höchstens alle 5 Minuten neu geholt. */
+  _lastKnown(entity) {
+    if (!entity || !this._hass || !this._hass.callApi) return null;
+    this._last = this._last || {};
+    const e = this._last[entity];
+    if (!e || Date.now() - e.fetched > 5 * 60000) {
+      this._last[entity] = { fetched: Date.now(), value: e && e.value, at: e && e.at };
+      const start = new Date(Date.now() - 6 * 3600000).toISOString();
+      this._hass.callApi('GET', `history/period/${encodeURIComponent(start)}?filter_entity_id=${encodeURIComponent(entity)}&minimal_response&no_attributes`)
+        .then((res) => {
+          const rows = Array.isArray(res) && Array.isArray(res[0]) ? res[0] : [];
+          for (let k = rows.length - 1; k >= 0; k--) {
+            const v = Number(rows[k].state ?? rows[k].s);
+            if (rows[k].state !== '' && Number.isFinite(v)) {
+              const t = rows[k].last_changed || rows[k].lu;
+              this._last[entity] = { fetched: Date.now(), value: v, at: t ? new Date(typeof t === 'number' ? t * 1000 : t) : null };
+              if (this._built) { this._renderTop(); this._renderRoute(); }
+              return;
+            }
+          }
+        }).catch(() => {});
+    }
+    const cur = this._last[entity];
+    return cur && cur.value != null ? { value: cur.value, at: cur.at } : null;
+  }
+
   _number(entity) {
     const s = this._state(entity);
     if (!s || BAD_STATES.includes(s.state)) return null;
@@ -669,7 +710,7 @@ class HaStart2Card extends HTMLElement {
     const v = variants[this._variant] || variants[0];
     const stops = v.stops.map((s, i) => ({
       name: s.name || `Halt ${i + 1}`, info: s.info || '', arrive_by: s.arrive_by,
-      minutes: i > 0 ? (typeof s.travel === 'number' ? s.travel : this._number(s.travel)) : null,
+      ...(i > 0 ? this._travel(s) : { minutes: null }),
       usual: s.usual != null ? Number(s.usual) : null, stay: Number(s.stay) || 0,
     }));
     return computeRoute(stops, new Date(), c.route.buffer != null ? Number(c.route.buffer) : 5);
@@ -838,6 +879,8 @@ class HaStart2Card extends HTMLElement {
     const legs = r.stops.slice(1).map((s) => {
       let chip = '';
       if (s.minutes == null) chip = '<span class="chip bad">keine Daten</span>';
+      else if (s.src === 'last') chip = `<span class="chip plain">${s.at ? `Stand ${hhmm(s.at)}` : 'letzter Wert'}</span>`;
+      else if (s.src === 'usual') chip = '<span class="chip plain">geschätzt</span>';
       else if (s.diff != null) {
         const st = legState(s.diff);
         if (st === 'good' && s.diff <= -2) chip = `<span class="chip good">−${Math.round(-s.diff)} min</span>`;
