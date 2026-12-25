@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.23';
+const VERSION = '0.4.24';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -375,6 +375,7 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .wrow:last-child{border-bottom:0}
 .wrow .wi{width:40px;height:40px;flex:none;border-radius:10px;background:var(--inner);display:flex;align-items:center;justify-content:center;color:var(--text)}
 .wrow.soon .wi{background:var(--accent-soft);color:var(--accent-text)}
+.wrow .wi[style*="background"]{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
 .wrow .wd{width:96px;flex:none;font-size:15px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .wrow .wd b{color:var(--text);font-weight:700}
 .wrow .wn{flex:1;font-size:17px;font-weight:600}
@@ -454,19 +455,20 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 
 const ICON_CAR = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M5 12h14"/><circle cx="8" cy="15" r="1"/><circle cx="16" cy="15" r="1"/><path d="M6 17v2M18 17v2"/></svg>';
 const ICON_BIN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg>';
-/** Symbole je Müllsorte (Linien wie die übrigen Symbole, neutral gefärbt). */
 const SVG = (d) => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const WASTE_ICONS = [
-  [/bio|grün|gruen|garten|laub|kompost/i, SVG('<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l7-7"/>')],
-  [/papier|pappe|karton|blau/i, SVG('<path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4"/><path d="M8 12h8M8 16h8"/>')],
-  [/gelb|wertstoff|verpack|lvp|plastik/i, SVG('<path d="M7 9l3-5 3 5"/><path d="M10 4l-6 10h5"/><path d="M14 20h6l-3-5"/><path d="M17 15l-3 5"/><path d="M9 20H4"/><path d="M20 14l-3-5"/>')],
-  [/glas/i, SVG('<path d="M10 3h4v4l2 3v11H8V10l2-3z"/><path d="M8 14h8"/>')],
-  [/sperr/i, SVG('<path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M3 11h18v6H3z"/><path d="M5 17v2M19 17v2"/>')],
-  [/schadstoff|problem|sondermüll|sondermuell/i, SVG('<path d="M12 3l9 16H3z"/><path d="M12 9v5M12 17v.5"/>')],
-  [/weihnacht|tannen|baum/i, SVG('<path d="M12 3l5 7h-3l4 6H6l4-6H7z"/><path d="M12 16v5"/>')],
-];
+const ICON_TREE_S = SVG('<path d="M12 2l5 7h-3l4 6h-3l3 4H6l3-4H6l4-6H7z"/><path d="M12 19v3"/>');
+const ICON_HAZARD_S = SVG('<path d="M12 3l9 16H3z"/><path d="M12 9v5M12 17v.5"/>');
+const ICON_TRUCK_S = SVG('<path d="M2 6h11v10H2z"/><path d="M13 9h4l4 4v3h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>');
 const ICON_BIN_S = SVG('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>');
-const wasteIcon = (name) => (WASTE_ICONS.find(([re]) => re.test(name)) || [null, ICON_BIN_S])[1];
+/** Tonnenfarben (Renés Tonnen), nur im Müll-Fenster als Hintergrund des Tonnen-Symbols. Übrige Sorten neutral. */
+const WASTE_COLORS = [
+  [/gelb|wertstoff|verpack|lvp|plastik/i, '#B8860B'],
+  [/bio|grün|gruen|kompost|garten|laub|weihnacht|tannen|baum/i, '#2F5D34'],
+  [/papier|pappe|karton|blau/i, '#1F3A6E'],
+  [/schadstoff|problem|sondermüll|sondermuell|sperr/i, '#C2410C'],
+  [/rest/i, '#1E2226'],
+];
+const wasteColor = (name) => { const m = WASTE_COLORS.find(([re]) => re.test(name)); return m ? `background:${m[1]};color:#FFFFFF` : ''; };
 const ICON_UMBRELLA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="margin-right:6px"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v7a2 2 0 0 0 4 0"/></svg>';
 const ICON_WARN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>';
 const ICON_WARN_S = ICON_WARN.replace('width="34" height="34"', 'width="16" height="16" style="margin-right:6px;flex:none"');
@@ -911,7 +913,7 @@ class HaStart2Card extends HTMLElement {
     const ov = this.shadowRoot.getElementById('ov');
     if (!ov) return;
     const all = this._wasteAll();
-    const rows = all.slice(0, 24).map((x) => `<div class="wrow${x.days <= 1 ? ' soon' : ''}"><span class="wi">${wasteIcon(x.name)}</span><span class="wd"><b>${WD[x.date.getDay()]}</b> ${ddmm(x.date)}</span><span class="wn cut">${esc(x.name)}</span><span class="chip${x.days <= 1 ? ' warn' : ''}">${dayWord(x.days)}</span></div>`).join('');
+    const rows = all.slice(0, 24).map((x) => `<div class="wrow${x.days <= 1 ? ' soon' : ''}"><span class="wi" style="${wasteColor(x.name)}">${/weihnacht|tannen|baum/i.test(x.name) ? ICON_TREE_S : /schadstoff|problem|sondermüll|sondermuell/i.test(x.name) ? ICON_HAZARD_S : /sperr/i.test(x.name) ? ICON_TRUCK_S : ICON_BIN_S}</span><span class="wd"><b>${WD[x.date.getDay()]}</b> ${ddmm(x.date)}</span><span class="wn cut">${esc(x.name)}</span><span class="chip${x.days <= 1 ? ' warn' : ''}">${dayWord(x.days)}</span></div>`).join('');
     const more = all.length > 24 ? `<div class="mu" style="padding:6px 4px">+ ${all.length - 24} weitere</div>` : '';
     ov.innerHTML = `<div class="ovbox" role="dialog" aria-label="Müll – nächste Abholungen"><div class="hd"><h2>Müll · nächste Abholungen</h2><button class="tab" data-action="close" aria-label="Schließen">✕</button></div>
 <div class="wlist">${rows || '<div class="msg">Keine Abholungen in den nächsten Wochen</div>'}${more}</div></div>`;
