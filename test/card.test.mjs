@@ -464,6 +464,7 @@ test('Müll: Tipp öffnet Fenster mit allen Abholungen und Symbolen, Tipp danebe
   assert.match(rows[0].textContent, /Gelbe Tonne.*morgen/);
   assert.match(rows[1].textContent, /Restmüll.*in 5 Tagen/);
   assert.ok(rows.every((r) => r.querySelector('.wi svg')));
+  assert.match(rows[0].querySelector('.wi').getAttribute('style'), /background:#B8860B/i);
   ov.click();
   assert.equal(ov.hidden, true);
 });

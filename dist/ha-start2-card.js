@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.23';
+const VERSION = '0.4.24';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -375,6 +375,7 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .wrow:last-child{border-bottom:0}
 .wrow .wi{width:40px;height:40px;flex:none;border-radius:10px;background:var(--inner);display:flex;align-items:center;justify-content:center;color:var(--text)}
 .wrow.soon .wi{background:var(--accent-soft);color:var(--accent-text)}
+.wrow .wi[style*="background"]{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
 .wrow .wd{width:96px;flex:none;font-size:15px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .wrow .wd b{color:var(--text);font-weight:700}
 .wrow .wn{flex:1;font-size:17px;font-weight:600}
@@ -466,6 +467,14 @@ const WASTE_ICONS = [
   [/weihnacht|tannen|baum/i, SVG('<path d="M12 3l5 7h-3l4 6H6l4-6H7z"/><path d="M12 16v5"/>')],
 ];
 const ICON_BIN_S = SVG('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>');
+/** Echte Tonnenfarben (Renés Tonnen): nur im Müll-Fenster, als Hintergrund des Symbols. */
+const WASTE_COLORS = [
+  [/gelb|wertstoff|verpack|lvp|plastik/i, '#B8860B', '#FFFFFF'],
+  [/bio|grün|gruen|kompost/i, '#2F5D34', '#FFFFFF'],
+  [/papier|pappe|karton|blau/i, '#1F3A6E', '#FFFFFF'],
+  [/rest/i, '#1E2226', '#FFFFFF'],
+];
+const wasteColor = (name) => { const m = WASTE_COLORS.find(([re]) => re.test(name)); return m ? `background:${m[1]};color:${m[2]}` : ''; };
 const wasteIcon = (name) => (WASTE_ICONS.find(([re]) => re.test(name)) || [null, ICON_BIN_S])[1];
 const ICON_UMBRELLA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="margin-right:6px"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v7a2 2 0 0 0 4 0"/></svg>';
 const ICON_WARN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>';
@@ -911,7 +920,7 @@ class HaStart2Card extends HTMLElement {
     const ov = this.shadowRoot.getElementById('ov');
     if (!ov) return;
     const all = this._wasteAll();
-    const rows = all.slice(0, 24).map((x) => `<div class="wrow${x.days <= 1 ? ' soon' : ''}"><span class="wi">${wasteIcon(x.name)}</span><span class="wd"><b>${WD[x.date.getDay()]}</b> ${ddmm(x.date)}</span><span class="wn cut">${esc(x.name)}</span><span class="chip${x.days <= 1 ? ' warn' : ''}">${dayWord(x.days)}</span></div>`).join('');
+    const rows = all.slice(0, 24).map((x) => `<div class="wrow${x.days <= 1 ? ' soon' : ''}"><span class="wi" style="${wasteColor(x.name)}">${wasteIcon(x.name)}</span><span class="wd"><b>${WD[x.date.getDay()]}</b> ${ddmm(x.date)}</span><span class="wn cut">${esc(x.name)}</span><span class="chip${x.days <= 1 ? ' warn' : ''}">${dayWord(x.days)}</span></div>`).join('');
     const more = all.length > 24 ? `<div class="mu" style="padding:6px 4px">+ ${all.length - 24} weitere</div>` : '';
     ov.innerHTML = `<div class="ovbox" role="dialog" aria-label="Müll – nächste Abholungen"><div class="hd"><h2>Müll · nächste Abholungen</h2><button class="tab" data-action="close" aria-label="Schließen">✕</button></div>
 <div class="wlist">${rows || '<div class="msg">Keine Abholungen in den nächsten Wochen</div>'}${more}</div></div>`;
