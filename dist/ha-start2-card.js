@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.22';
+const VERSION = '0.4.23';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -367,6 +367,17 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .field .big{font-size:20px;font-weight:800;margin-top:4px;white-space:nowrap}
 .field .clock{font-size:30px;font-weight:800;line-height:1.05;margin-top:2px;font-variant-numeric:tabular-nums}
 .field h2.warn{color:var(--accent-text)}
+.ov{position:absolute;inset:0;background:rgba(10,15,20,.45);display:flex;align-items:center;justify-content:center;z-index:5}
+.ov[hidden]{display:none}
+.ovbox{width:640px;max-height:860px;background:var(--card);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.wlist{display:flex;flex-direction:column;overflow:auto;min-height:0}
+.wrow{display:flex;align-items:center;gap:14px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.wrow:last-child{border-bottom:0}
+.wrow .wi{width:40px;height:40px;flex:none;border-radius:10px;background:var(--inner);display:flex;align-items:center;justify-content:center;color:var(--text)}
+.wrow.soon .wi{background:var(--accent-soft);color:var(--accent-text)}
+.wrow .wd{width:96px;flex:none;font-size:15px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.wrow .wd b{color:var(--text);font-weight:700}
+.wrow .wn{flex:1;font-size:17px;font-weight:600}
 .field h2.bad{color:var(--bad-text)}
 /* Pendeln */
 #route{height:196px;flex:none;gap:10px}
@@ -443,6 +454,19 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 
 const ICON_CAR = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M5 12h14"/><circle cx="8" cy="15" r="1"/><circle cx="16" cy="15" r="1"/><path d="M6 17v2M18 17v2"/></svg>';
 const ICON_BIN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg>';
+/** Symbole je Müllsorte (Linien wie die übrigen Symbole, neutral gefärbt). */
+const SVG = (d) => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const WASTE_ICONS = [
+  [/bio|grün|gruen|garten|laub|kompost/i, SVG('<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l7-7"/>')],
+  [/papier|pappe|karton|blau/i, SVG('<path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4"/><path d="M8 12h8M8 16h8"/>')],
+  [/gelb|wertstoff|verpack|lvp|plastik/i, SVG('<path d="M7 9l3-5 3 5"/><path d="M10 4l-6 10h5"/><path d="M14 20h6l-3-5"/><path d="M17 15l-3 5"/><path d="M9 20H4"/><path d="M20 14l-3-5"/>')],
+  [/glas/i, SVG('<path d="M10 3h4v4l2 3v11H8V10l2-3z"/><path d="M8 14h8"/>')],
+  [/sperr/i, SVG('<path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M3 11h18v6H3z"/><path d="M5 17v2M19 17v2"/>')],
+  [/schadstoff|problem|sondermüll|sondermuell/i, SVG('<path d="M12 3l9 16H3z"/><path d="M12 9v5M12 17v.5"/>')],
+  [/weihnacht|tannen|baum/i, SVG('<path d="M12 3l5 7h-3l4 6H6l4-6H7z"/><path d="M12 16v5"/>')],
+];
+const ICON_BIN_S = SVG('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>');
+const wasteIcon = (name) => (WASTE_ICONS.find(([re]) => re.test(name)) || [null, ICON_BIN_S])[1];
 const ICON_UMBRELLA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="margin-right:6px"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v7a2 2 0 0 0 4 0"/></svg>';
 const ICON_WARN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>';
 const ICON_WARN_S = ICON_WARN.replace('width="34" height="34"', 'width="16" height="16" style="margin-right:6px;flex:none"');
@@ -562,7 +586,7 @@ class HaStart2Card extends HTMLElement {
     const monday = addDays(today, -((today.getDay() + 6) % 7));
     const weekEnd = addDays(monday, 9); // ganze Woche plus der Montag danach (für „morgen“ am Sonntag)
     const jobs = [];
-    if (c.waste_calendar) jobs.push(this._fetchCal(c.waste_calendar, today, addDays(today, 35)).then((r) => { this._cal.waste = r; }));
+    if (c.waste_calendar) jobs.push(this._fetchCal(c.waste_calendar, today, addDays(today, 90)).then((r) => { this._cal.waste = r; }));
     if (c.school && c.school.lessons) jobs.push(this._fetchCal(c.school.lessons, monday, weekEnd).then((r) => { this._cal.lessons = r; }));
     if (c.school && c.school.dates) {
       const days = Number(c.school.days) || 28;
@@ -616,6 +640,7 @@ class HaStart2Card extends HTMLElement {
     </div>
   </div>
   <section class="card" id="week"${c.week_link ? ' data-action="week" style="cursor:pointer"' : ''}></section>
+  <div class="ov" id="ov" hidden></div>
 </div>`;
     this._built = true;
     this._fit();
@@ -806,7 +831,7 @@ class HaStart2Card extends HTMLElement {
           sub.unshift('Abholung morgen früh');
         }
       }
-      waste = `<div style="min-width:0"><h2 class="${cls}">${esc(label)}</h2><div class="big cut" style="max-width:260px">${main}</div></div><div class="vr"></div>`;
+      waste = `<div style="min-width:0;cursor:pointer" data-action="waste"><h2 class="${cls}">${esc(label)}</h2><div class="big cut" style="max-width:260px">${main}</div></div><div class="vr"></div>`;
     }
     // NINA: schwere Warnungen übernehmen die Kopfkarte, leichtere stehen als Chip daneben.
     const warns = this._warnings();
@@ -859,6 +884,46 @@ class HaStart2Card extends HTMLElement {
       if (days != null && (days > 0 || (days === 0 && !pickedUp))) items.push({ name, days, text: dayWord(days) });
     }
     return items.sort((a, b) => a.days - b.days);
+  }
+
+  /** Alle kommenden Abholungen (Kalender: jeder Termin, Sensoren: je Tonne die nächste), früheste zuerst. */
+  _wasteAll() {
+    const c = this._config; const now = new Date(); const today = startOfDay(now);
+    const pickedUp = now.getHours() >= 12;
+    const out = [];
+    if (Array.isArray(this._cal.waste)) {
+      for (const e of this._cal.waste) {
+        const days = Math.round((startOfDay(e.start) - today) / 86400000);
+        if (days > 0 || (days === 0 && !pickedUp)) out.push({ name: e.title, days, date: startOfDay(e.start) });
+      }
+    }
+    for (const w of c.waste) {
+      const st = this._state(w.entity);
+      if (!st || BAD_STATES.includes(st.state)) continue;
+      const days = wasteDays(st.state, st.attributes, now);
+      if (days != null && (days > 0 || (days === 0 && !pickedUp))) out.push({ name: w.name || st.attributes.friendly_name || w.entity, days, date: addDays(today, days) });
+    }
+    return out.sort((a, b) => a.days - b.days || a.name.localeCompare(b.name));
+  }
+
+  /** Fenster mit allen kommenden Müllterminen; schließt sich nach 60 Sekunden von selbst. */
+  _openWaste() {
+    const ov = this.shadowRoot.getElementById('ov');
+    if (!ov) return;
+    const all = this._wasteAll();
+    const rows = all.slice(0, 24).map((x) => `<div class="wrow${x.days <= 1 ? ' soon' : ''}"><span class="wi">${wasteIcon(x.name)}</span><span class="wd"><b>${WD[x.date.getDay()]}</b> ${ddmm(x.date)}</span><span class="wn cut">${esc(x.name)}</span><span class="chip${x.days <= 1 ? ' warn' : ''}">${dayWord(x.days)}</span></div>`).join('');
+    const more = all.length > 24 ? `<div class="mu" style="padding:6px 4px">+ ${all.length - 24} weitere</div>` : '';
+    ov.innerHTML = `<div class="ovbox" role="dialog" aria-label="Müll – nächste Abholungen"><div class="hd"><h2>Müll · nächste Abholungen</h2><button class="tab" data-action="close" aria-label="Schließen">✕</button></div>
+<div class="wlist">${rows || '<div class="msg">Keine Abholungen in den nächsten Wochen</div>'}${more}</div></div>`;
+    ov.hidden = false;
+    clearTimeout(this._ovTimer);
+    this._ovTimer = setTimeout(() => this._closeOv(), 60000);
+  }
+
+  _closeOv() {
+    const ov = this.shadowRoot && this.shadowRoot.getElementById('ov');
+    if (ov) { ov.hidden = true; ov.innerHTML = ''; }
+    clearTimeout(this._ovTimer);
   }
 
   // ---------- Pendeln ----------
@@ -1228,6 +1293,7 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
   // ---------- Bedienung ----------
 
   _onClick(ev) {
+    if (ev.target && ev.target.id === 'ov') { this._closeOv(); return; } // Tipp neben das Fenster schließt es
     const el = ev.target.closest && ev.target.closest('[data-action]');
     if (!el) return;
     if (el.dataset.action === 'variant') {
@@ -1238,6 +1304,8 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
     if (el.dataset.action === 'map') this._go('map');
     if (el.dataset.action === 'weather') this._go('weather');
     if (el.dataset.action === 'week') this._go('week');
+    if (el.dataset.action === 'waste') this._openWaste();
+    if (el.dataset.action === 'close') this._closeOv();
   }
 
   /**

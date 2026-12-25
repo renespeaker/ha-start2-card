@@ -453,3 +453,17 @@ test('Pendeln: Sensor ohne Wert nimmt letzten Wert aus dem Verlauf, sonst die ü
   assert.match(route2, /Büro.*geschätzt.*14 ?min/);
   assert.doesNotMatch(route2, /keine Daten/);
 });
+
+test('Müll: Tipp öffnet Fenster mit allen Abholungen und Symbolen, Tipp daneben schließt', async () => {
+  const { root } = await mount({ ...CONFIG, waste_reminder: false });
+  root.querySelector('[data-action="waste"]').click();
+  const ov = root.getElementById('ov');
+  assert.equal(ov.hidden, false);
+  const rows = [...ov.querySelectorAll('.wrow')];
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].textContent, /Gelbe Tonne.*morgen/);
+  assert.match(rows[1].textContent, /Restmüll.*in 5 Tagen/);
+  assert.ok(rows.every((r) => r.querySelector('.wi svg')));
+  ov.click();
+  assert.equal(ov.hidden, true);
+});
