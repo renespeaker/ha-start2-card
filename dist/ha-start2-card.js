@@ -456,6 +456,7 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 const ICON_CAR = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M5 12h14"/><circle cx="8" cy="15" r="1"/><circle cx="16" cy="15" r="1"/><path d="M6 17v2M18 17v2"/></svg>';
 const ICON_BIN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg>';
 const SVG = (d) => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON_TREE_S = SVG('<path d="M12 2l5 7h-3l4 6h-3l3 4H6l3-4H6l4-6H7z"/><path d="M12 19v3"/>');
 const ICON_BIN_S = SVG('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>');
 /** Tonnenfarben (Renés Tonnen), nur im Müll-Fenster als Hintergrund des Tonnen-Symbols. Übrige Sorten neutral. */
 const WASTE_COLORS = [
@@ -910,7 +911,7 @@ class HaStart2Card extends HTMLElement {
     const ov = this.shadowRoot.getElementById('ov');
     if (!ov) return;
     const all = this._wasteAll();
-    const rows = all.slice(0, 24).map((x) => `<div class="wrow${x.days <= 1 ? ' soon' : ''}"><span class="wi" style="${wasteColor(x.name)}">${ICON_BIN_S}</span><span class="wd"><b>${WD[x.date.getDay()]}</b> ${ddmm(x.date)}</span><span class="wn cut">${esc(x.name)}</span><span class="chip${x.days <= 1 ? ' warn' : ''}">${dayWord(x.days)}</span></div>`).join('');
+    const rows = all.slice(0, 24).map((x) => `<div class="wrow${x.days <= 1 ? ' soon' : ''}"><span class="wi" style="${wasteColor(x.name)}">${/weihnacht|tannen|baum/i.test(x.name) ? ICON_TREE_S : ICON_BIN_S}</span><span class="wd"><b>${WD[x.date.getDay()]}</b> ${ddmm(x.date)}</span><span class="wn cut">${esc(x.name)}</span><span class="chip${x.days <= 1 ? ' warn' : ''}">${dayWord(x.days)}</span></div>`).join('');
     const more = all.length > 24 ? `<div class="mu" style="padding:6px 4px">+ ${all.length - 24} weitere</div>` : '';
     ov.innerHTML = `<div class="ovbox" role="dialog" aria-label="Müll – nächste Abholungen"><div class="hd"><h2>Müll · nächste Abholungen</h2><button class="tab" data-action="close" aria-label="Schließen">✕</button></div>
 <div class="wlist">${rows || '<div class="msg">Keine Abholungen in den nächsten Wochen</div>'}${more}</div></div>`;
