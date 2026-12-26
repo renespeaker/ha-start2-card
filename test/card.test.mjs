@@ -278,6 +278,31 @@ test('NINA: schwere Warnung übernimmt die Kopfkarte, leichte als Chip', async (
   el.remove();
 });
 
+// So legt Home Assistant ab 2026.11 die Sensoren an: alle Warnungen einer Region hängen am selben Gerät.
+for (const [lang, warn, headline, severity] of [['englisch', 'warning', 'headline', 'severity'], ['deutsch', 'warnung', 'uberschrift', 'schwere']]) {
+  test(`NINA: mehrere Warnungen am selben Gerät behalten je ihren Text und ihre Schwere (${lang})`, async () => {
+    const el = document.createElement('ha-start2-card');
+    el.setConfig({});
+    document.body.appendChild(el);
+    const hass = fakeHass([]);
+    hass.entities = {};
+    const add = (id, state, key) => { hass.states[id] = st(state); hass.entities[id] = { platform: 'nina', device_id: 'region', translation_key: key }; };
+    [['Glätte', 'minor'], ['Orkanböen', 'extreme'], ['Starkregen', 'moderate']].forEach(([h, s], i) => {
+      add(`binary_sensor.musterstadt_${warn}_${i + 1}`, 'on', 'warning');
+      add(`sensor.musterstadt_${headline}_${i + 1}`, h, 'headline');
+      add(`sensor.musterstadt_${severity}_${i + 1}`, s, 'severity');
+    });
+    el.hass = hass;
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(el._warnings().map((w) => [w.headline, w.level]), [['Orkanböen', 4], ['Starkregen', 2], ['Glätte', 1]]);
+    assert.match(el.shadowRoot.querySelector('#top .ttl').textContent, /Orkanböen/);
+    // Fehlt der Text zu einer Warnung, darf nicht der einer anderen einspringen.
+    hass.states[`sensor.musterstadt_${headline}_2`] = st('unavailable');
+    assert.ok(!['Glätte', 'Starkregen'].includes(el._warnings()[0].headline));
+    el.remove();
+  });
+}
+
 test('Akkus: ausgeblendet, solange alle genug Ladung haben', async () => {
   const el = document.createElement('ha-start2-card');
   el.setConfig({ batteries: [{ entity: 'sensor.phone_a', name: 'Handy A' }] });
