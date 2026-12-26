@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.24';
+const VERSION = '0.4.25';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -361,6 +361,7 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .sign.warn{background:var(--accent-soft);color:var(--warn)}
 .sign.bad{background:var(--bad-soft);color:var(--bad)}
 .ttl{font-size:30px;font-weight:800;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl.warnttl{font-size:23px;line-height:1.15;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2} /* Warntexte sind lang: zwei Zeilen statt abgeschnitten */
 .subl{font-size:14px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .field{height:80px;flex:none;background:var(--inner);border-radius:12px;padding:0 18px;display:flex;align-items:center;gap:18px}
 .field .vr{width:1px;align-self:stretch;margin:14px 0;background:var(--line)}
@@ -850,7 +851,7 @@ class HaStart2Card extends HTMLElement {
     const rain = w && (HEAVY_CONDITIONS.includes(w.state) || needUmbrella(now, this._hourly, Number(c.rain_min_mm) || 1));
     const rainChip = rain ? `<span class="chip rain">${ICON_UMBRELLA}${esc(c.rain_hint)}</span>` : '';
     this._set('top', `<div class="sign ${state}">${icon}</div>
-<div style="flex:1;min-width:0"><div class="ttl">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div><div class="row" style="gap:8px;flex:none;flex-direction:column;align-items:flex-end">${warnChip}${rainChip}</div>
+<div style="flex:1;min-width:0"><div class="ttl${big ? ' warnttl' : ''}">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div><div class="row" style="gap:8px;flex:none;flex-direction:column;align-items:flex-end">${warnChip}${rainChip}</div>
 <div class="field">${waste}<div><h2>${esc(WD_LONG[now.getDay()])}, ${ddmm(now)}</h2><div class="clock">${hhmm(now)}</div></div></div>`);
     this._marquee();
   }
@@ -1210,10 +1211,13 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
     if (Array.isArray(c.warnings)) ids = c.warnings;
     else ids = Object.keys(hass.states).filter((id) => id.startsWith('binary_sensor.') && ((reg[id] && reg[id].platform === 'nina') || /(^|_)(nina|warnung|warning)_\d+$/.test(id.split('.')[1])));
     const LEVEL = { extreme: 4, severe: 3, moderate: 2, minor: 1 };
+    // Alle Warnungen einer Region hängen am selben Gerät. Die Nummer in der ID sagt, was zusammengehört.
+    const slot = (id) => (/(?:warnung|warning)_(\d+)/.exec(id) || /_(\d+)$/.exec(id) || [])[1];
     const sibling = (id, keys) => {
       const dev = reg[id] && reg[id].device_id;
       if (!dev) return undefined;
-      const hit = Object.keys(reg).find((e) => e !== id && reg[e].device_id === dev && keys.some((k) => (reg[e].translation_key || '') === k || e.includes(k)));
+      const hits = Object.keys(reg).filter((e) => e !== id && reg[e].device_id === dev && keys.some((k) => (reg[e].translation_key || '') === k || e.includes(k)));
+      const hit = hits.find((e) => slot(e) === slot(id)) || (hits.length === 1 && !slot(hits[0]) ? hits[0] : undefined);
       const st = hit && hass.states[hit];
       return st && !BAD_STATES.includes(st.state) ? st.state : undefined;
     };
