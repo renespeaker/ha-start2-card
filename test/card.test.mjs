@@ -493,3 +493,33 @@ test('Müll: Tipp öffnet Fenster mit allen Abholungen und Symbolen, Tipp danebe
   ov.click();
   assert.equal(ov.hidden, true);
 });
+
+test('Müll: „Steht draußen“ schreibt das Abholdatum, die Erinnerung verschwindet und lässt sich zurücknehmen', async () => {
+  const { el, root, text } = await mount({ waste_calendar: 'calendar.waste', waste_reminder: '00:00', waste_done: 'input_datetime.out' });
+  assert.equal(root.querySelector('#top [data-action="out"]'), null, 'ohne Helfer kein Knopf');
+  const calls = [];
+  const set = (v) => { el.hass = { ...el._hass, callService: async (...a) => { calls.push(a); }, states: { ...el._hass.states, 'input_datetime.out': st(v) } }; };
+  set(iso(day(0)));
+  assert.match(text('top'), /Gelbe Tonne rausstellen/);
+  root.querySelector('#top [data-action="out"]').click();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(calls[0], ['input_datetime', 'set_datetime', { entity_id: 'input_datetime.out', date: iso(day(1)) }]);
+  set(iso(day(1)));
+  assert.doesNotMatch(text('top'), /rausstellen/);
+  assert.match(text('top'), /Müll · steht draußen/);
+  root.querySelector('[data-action="waste"]').click();
+  const b = root.querySelector('#ov [data-action="out"]');
+  assert.match(b.textContent, /Doch nicht draußen/);
+  b.click();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(calls[1][2].date, iso(day(-1)));
+});
+
+test('Müll: scheitert das Speichern, bleibt die Erinnerung mit Hinweis stehen', async () => {
+  const { el, root, text } = await mount({ waste_calendar: 'calendar.waste', waste_reminder: '00:00', waste_done: 'input_datetime.out' });
+  el.hass = { ...el._hass, callService: async () => { throw new Error('weg'); }, states: { ...el._hass.states, 'input_datetime.out': st('2020-01-01') } };
+  root.querySelector('#top [data-action="out"]').click();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.match(text('top'), /Gelbe Tonne rausstellen/);
+  assert.match(text('top'), /noch einmal tippen/);
+});

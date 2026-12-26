@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.25';
+const VERSION = '0.4.26';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -20,6 +20,7 @@ const DEFAULTS = {
   rain_hint: 'Schirm, Jacke, Matschhose', // Hinweis bei deutlichem Regen (in Kopfkarte und Wetter)
   rain_min_mm: 1, // ab so viel Regen (mm in einer Stunde, nächste 12 Stunden) erscheint der Hinweis
   waste_reminder: '14:00', // ab dieser Uhrzeit am Vortag erinnert die Kopfkarte ans Rausstellen; false = aus
+  waste_done: '', // Helfer input_datetime (nur Datum): Abholdatum, dessen Tonnen schon draußen stehen; Knopf „Steht draußen“
   waste: [], // [{ entity, name }] – Sensoren je Tonne, wenn es keinen Kalender gibt
   route: null, // { title, buffer, variants: [{ name, stops: [{ name, info, travel, usual, stay, arrive_by }] }] }
   map_link: 'auto', // Antippen der Karte: Pfad einer Ansicht (z. B. /dashboard-wand/verkehr), 'auto' = Ansicht mit der Verkehrskarte (traffic-card) suchen, '' = aus
@@ -50,6 +51,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const pad = (n) => String(n).padStart(2, '0');
 const hhmm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const ddmm = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.`;
+const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const dayDiff = (a, b) => Math.round((startOfDay(a) - startOfDay(b)) / 86400000);
@@ -368,6 +370,10 @@ h2{margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:upp
 .field .big{font-size:20px;font-weight:800;margin-top:4px;white-space:nowrap}
 .field .clock{font-size:30px;font-weight:800;line-height:1.05;margin-top:2px;font-variant-numeric:tabular-nums}
 .field h2.warn{color:var(--accent-text)}
+.field h2.good{color:var(--good-text)}
+.outbtn{flex:none;height:56px;padding:0 24px;border:0;border-radius:14px;background:var(--accent);color:var(--on-accent);font:inherit;font-size:18px;font-weight:700;white-space:nowrap;cursor:pointer}
+.wrow .outbtn{height:44px;padding:0 16px;font-size:15px}
+.outbtn.on{background:var(--inner);color:var(--text)}
 .ov{position:absolute;inset:0;background:rgba(10,15,20,.45);display:flex;align-items:center;justify-content:center;z-index:5}
 .ov[hidden]{display:none}
 .ovbox{width:640px;max-height:860px;background:var(--card);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
@@ -811,7 +817,7 @@ class HaStart2Card extends HTMLElement {
     const sd = this._todayLessons();
     if (sd && c.school && sd.end > now) sub.push(`Schulschluss ${c.school.name ? `${c.school.name} ` : ''}${hhmm(sd.end)}`);
 
-    let waste = '';
+    let waste = ''; let outBtn = '';
     if (c.waste_calendar || c.waste.length) {
       const items = this._wasteItems();
       let cls = ''; let label = 'Müll'; let main;
@@ -824,14 +830,16 @@ class HaStart2Card extends HTMLElement {
         if (first.days === 1) { cls = 'warn'; label = 'Müll · heute rausstellen'; }
         else if (first.days === 0) { cls = 'bad'; label = 'Müll · heute Abholung'; }
         else label = `Müll · ${first.text}`;
+        if (this._wasteOut(first.days)) { cls = 'good'; label = 'Müll · steht draußen'; }
         main = esc(same.map((i) => i.name).join(' + '));
         // Am Nachmittag und Abend vor der Abholung groß in der Kopfkarte erinnern.
         const [fh, fm] = String(c.waste_reminder || '14:00').split(':').map(Number);
-        if (first.days === 1 && c.waste_reminder !== false && now.getHours() * 60 + now.getMinutes() >= fh * 60 + (fm || 0)) {
+        if (first.days === 1 && !this._wasteOut(1) && c.waste_reminder !== false && now.getHours() * 60 + now.getMinutes() >= fh * 60 + (fm || 0)) {
           const names = same.map((i) => i.name).join(' + ');
           icon = ICON_BIN; state = 'warn';
           title = `${names} rausstellen`;
-          sub.unshift('Abholung morgen früh');
+          sub.unshift(this._wasteFail ? 'Speichern ging nicht, bitte noch einmal tippen' : 'Abholung morgen früh');
+          if (this._wasteHelper()) outBtn = this._outButton(1);
         }
       }
       waste = `<div style="min-width:0;cursor:pointer" data-action="waste"><h2 class="${cls}">${esc(label)}</h2><div class="big cut" style="max-width:260px">${main}</div></div><div class="vr"></div>`;
@@ -840,6 +848,7 @@ class HaStart2Card extends HTMLElement {
     const warns = this._warnings();
     const big = warns.find((x) => x.level >= 3);
     if (big) {
+      outBtn = '';
       icon = ICON_WARN; state = 'bad';
       title = big.headline;
       sub.splice(0, sub.length, ...[big.expires ? `bis ${dayDiff(big.expires, now) === 0 ? hhmm(big.expires) : `${WD[big.expires.getDay()]} ${hhmm(big.expires)}`}` : '', big.sender].filter(Boolean));
@@ -851,7 +860,7 @@ class HaStart2Card extends HTMLElement {
     const rain = w && (HEAVY_CONDITIONS.includes(w.state) || needUmbrella(now, this._hourly, Number(c.rain_min_mm) || 1));
     const rainChip = rain ? `<span class="chip rain">${ICON_UMBRELLA}${esc(c.rain_hint)}</span>` : '';
     this._set('top', `<div class="sign ${state}">${icon}</div>
-<div style="flex:1;min-width:0"><div class="ttl${big ? ' warnttl' : ''}">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div><div class="row" style="gap:8px;flex:none;flex-direction:column;align-items:flex-end">${warnChip}${rainChip}</div>
+<div style="flex:1;min-width:0"><div class="ttl${big ? ' warnttl' : ''}">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div>${outBtn}<div class="row" style="gap:8px;flex:none;flex-direction:column;align-items:flex-end">${warnChip}${rainChip}</div>
 <div class="field">${waste}<div><h2>${esc(WD_LONG[now.getDay()])}, ${ddmm(now)}</h2><div class="clock">${hhmm(now)}</div></div></div>`);
     this._marquee();
   }
@@ -866,6 +875,31 @@ class HaStart2Card extends HTMLElement {
     });
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run); else run();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(run).catch(() => {}); // nach dem Laden der Schrift neu messen
+  }
+
+  /** Helfer „Müll draußen“ (input_datetime), falls eingetragen und vorhanden. */
+  _wasteHelper() { const s = this._state(this._config.waste_done); return s && s.state !== 'unavailable' ? s : null; }
+
+  /** Stehen die Tonnen für die Abholung in `days` Tagen schon draußen? Der Helfer trägt dann genau dieses Datum. */
+  _wasteOut(days) {
+    const s = this._wasteHelper();
+    return !!s && String(s.state).slice(0, 10) === isoDate(addDays(startOfDay(new Date()), days));
+  }
+
+  _outButton(days) {
+    const out = this._wasteOut(days);
+    return `<button class="outbtn${out ? ' on' : ''}" data-action="out" data-days="${days}">${out ? 'Doch nicht draußen' : 'Steht draußen'}</button>`;
+  }
+
+  /** „Steht draußen“ merken bzw. zurücknehmen (Datum von gestern = nichts draußen). */
+  async _toggleOut(days) {
+    const date = isoDate(addDays(startOfDay(new Date()), this._wasteOut(days) ? -1 : days));
+    try {
+      await this._hass.callService('input_datetime', 'set_datetime', { entity_id: this._config.waste_done, date });
+      this._wasteFail = false;
+    } catch (err) { this._wasteFail = true; }
+    this._renderTop();
+    this._closeOv();
   }
 
   /** Nächste Abholungen, früheste zuerst: [{ name, days, text }]. */
@@ -913,11 +947,12 @@ class HaStart2Card extends HTMLElement {
   _openWaste() {
     const ov = this.shadowRoot.getElementById('ov');
     if (!ov) return;
+    const c = this._config;
     const all = this._wasteAll();
-    const rows = all.slice(0, 24).map((x) => `<div class="wrow${x.days <= 1 ? ' soon' : ''}"><span class="wi" style="${wasteColor(x.name)}">${/weihnacht|tannen|baum/i.test(x.name) ? ICON_TREE_S : /schadstoff|problem|sondermüll|sondermuell/i.test(x.name) ? ICON_HAZARD_S : /sperr/i.test(x.name) ? ICON_TRUCK_S : ICON_BIN_S}</span><span class="wd"><b>${WD[x.date.getDay()]}</b> ${ddmm(x.date)}</span><span class="wn cut">${esc(x.name)}</span><span class="chip${x.days <= 1 ? ' warn' : ''}">${dayWord(x.days)}</span></div>`).join('');
+    const rows = all.slice(0, 24).map((x, i) => `<div class="wrow${x.days <= 1 ? ' soon' : ''}"><span class="wi" style="${wasteColor(x.name)}">${/weihnacht|tannen|baum/i.test(x.name) ? ICON_TREE_S : /schadstoff|problem|sondermüll|sondermuell/i.test(x.name) ? ICON_HAZARD_S : /sperr/i.test(x.name) ? ICON_TRUCK_S : ICON_BIN_S}</span><span class="wd"><b>${WD[x.date.getDay()]}</b> ${ddmm(x.date)}</span><span class="wn cut">${esc(x.name)}</span>${x.days <= 1 && i === 0 && this._wasteHelper() ? this._outButton(x.days) : ''}<span class="chip${x.days > 1 ? '' : this._wasteOut(x.days) ? ' good' : ' warn'}">${x.days <= 1 && this._wasteOut(x.days) ? 'steht draußen' : dayWord(x.days)}</span></div>`).join('');
     const more = all.length > 24 ? `<div class="mu" style="padding:6px 4px">+ ${all.length - 24} weitere</div>` : '';
     ov.innerHTML = `<div class="ovbox" role="dialog" aria-label="Müll – nächste Abholungen"><div class="hd"><h2>Müll · nächste Abholungen</h2><button class="tab" data-action="close" aria-label="Schließen">✕</button></div>
-<div class="wlist">${rows || '<div class="msg">Keine Abholungen in den nächsten Wochen</div>'}${more}</div></div>`;
+<div class="wlist">${rows || '<div class="msg">Keine Abholungen in den nächsten Wochen</div>'}${more}</div>${c.waste_done && !this._wasteHelper() ? `<div class="hint">Helfer ${esc(c.waste_done)} nicht gefunden</div>` : ''}</div>`;
     ov.hidden = false;
     clearTimeout(this._ovTimer);
     this._ovTimer = setTimeout(() => this._closeOv(), 60000);
@@ -1311,6 +1346,7 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
     if (el.dataset.action === 'weather') this._go('weather');
     if (el.dataset.action === 'week') this._go('week');
     if (el.dataset.action === 'waste') this._openWaste();
+    if (el.dataset.action === 'out') this._toggleOut(Number(el.dataset.days));
     if (el.dataset.action === 'close') this._closeOv();
   }
 
