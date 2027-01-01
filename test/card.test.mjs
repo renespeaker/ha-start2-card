@@ -275,6 +275,14 @@ test('NINA: schwere Warnung übernimmt die Kopfkarte, leichte als Chip', async (
   assert.match(t, /Unwetterwarnung Sturm/);
   assert.match(t, /DWD/);
   assert.match(t, /Glätte/);
+  // Tipp auf eine Warnung öffnet das Warnfenster von ha-news-card mit genau dieser Warnung.
+  const got = [];
+  const hear = (ev) => got.push(ev.detail.entity_id);
+  window.addEventListener('ha-nina-warnung', hear);
+  el.shadowRoot.querySelector('.warnttl').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  el.shadowRoot.querySelector('.chip[data-action="nina"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  window.removeEventListener('ha-nina-warnung', hear);
+  assert.deepEqual(got, ['binary_sensor.musterstadt_warning_1', 'binary_sensor.musterstadt_warning_2']);
   el.remove();
 });
 

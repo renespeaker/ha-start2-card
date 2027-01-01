@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.26';
+const VERSION = '0.4.27';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -854,13 +854,14 @@ class HaStart2Card extends HTMLElement {
       sub.splice(0, sub.length, ...[big.expires ? `bis ${dayDiff(big.expires, now) === 0 ? hhmm(big.expires) : `${WD[big.expires.getDay()]} ${hhmm(big.expires)}`}` : '', big.sender].filter(Boolean));
     }
     const small = warns.filter((x) => x !== big);
+    const tap = big ? ` data-action="nina" data-id="${esc(big.id)}"` : '';
     // Lange Warntexte laufen als Laufschrift durch (siehe _marquee), statt abgeschnitten zu werden.
-    const warnChip = small.length ? `<span class="chip ${small[0].level >= 2 ? 'warn' : ''} big" style="max-width:380px">${ICON_WARN_S}<span class="mq"><span class="mqi">${esc(small[0].headline)}</span></span>${small.length > 1 ? `<span style="flex:none;margin-left:6px">+${small.length - 1}</span>` : ''}</span>` : '';
+    const warnChip = small.length ? `<span class="chip ${small[0].level >= 2 ? 'warn' : ''} big" data-action="nina" data-id="${esc(small[0].id)}" style="max-width:380px;cursor:pointer">${ICON_WARN_S}<span class="mq"><span class="mqi">${esc(small[0].headline)}</span></span>${small.length > 1 ? `<span style="flex:none;margin-left:6px">+${small.length - 1}</span>` : ''}</span>` : '';
     const w = this._state(c.weather);
     const rain = w && (HEAVY_CONDITIONS.includes(w.state) || needUmbrella(now, this._hourly, Number(c.rain_min_mm) || 1));
     const rainChip = rain ? `<span class="chip rain">${ICON_UMBRELLA}${esc(c.rain_hint)}</span>` : '';
-    this._set('top', `<div class="sign ${state}">${icon}</div>
-<div style="flex:1;min-width:0"><div class="ttl${big ? ' warnttl' : ''}">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div>${outBtn}<div class="row" style="gap:8px;flex:none;flex-direction:column;align-items:flex-end">${warnChip}${rainChip}</div>
+    this._set('top', `<div class="sign ${state}"${tap}>${icon}</div>
+<div style="flex:1;min-width:0"${tap}><div class="ttl${big ? ' warnttl' : ''}">${esc(title)}</div><div class="subl">${esc(sub.join(' · '))}</div></div>${outBtn}<div class="row" style="gap:8px;flex:none;flex-direction:column;align-items:flex-end">${warnChip}${rainChip}</div>
 <div class="field">${waste}<div><h2>${esc(WD_LONG[now.getDay()])}, ${ddmm(now)}</h2><div class="clock">${hhmm(now)}</div></div></div>`);
     this._marquee();
   }
@@ -1235,7 +1236,7 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
   // ---------- Warnungen (NINA) ----------
 
   /**
-   * Aktive NINA-Warnungen: [{ headline, level (1 gering … 4 extrem), expires, sender }], schwerste zuerst.
+   * Aktive NINA-Warnungen: [{ id, headline, level (1 gering … 4 extrem), expires, sender }], schwerste zuerst.
    * Neuere NINA-Versionen legen Überschrift, Schwere usw. als eigene Sensoren am selben Gerät ab, ältere als Attribute.
    */
   _warnings() {
@@ -1264,7 +1265,7 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
       const sev = String(a.severity || sibling(id, ['severity', 'schwere']) || '').toLowerCase();
       const exp = a.expires || sibling(id, ['expires', 'ablauf']);
       const expires = exp ? new Date(exp) : null;
-      return { headline, level: LEVEL[sev] || 1, expires: expires && !Number.isNaN(+expires) ? expires : null, sender: a.sender || sibling(id, ['sender', 'absender']) || '' };
+      return { id, headline, level: LEVEL[sev] || 1, expires: expires && !Number.isNaN(+expires) ? expires : null, sender: a.sender || sibling(id, ['sender', 'absender']) || '' };
     }).filter(Boolean).sort((x, y) => y.level - x.level);
   }
 
@@ -1346,6 +1347,8 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
     if (el.dataset.action === 'weather') this._go('weather');
     if (el.dataset.action === 'week') this._go('week');
     if (el.dataset.action === 'waste') this._openWaste();
+    // Das Warnfenster mit Landkarte kommt aus ha-news-card (ab 0.6.0); ohne sie passiert nichts.
+    if (el.dataset.action === 'nina') window.dispatchEvent(new CustomEvent('ha-nina-warnung', { detail: { entity_id: el.dataset.id } }));
     if (el.dataset.action === 'out') this._toggleOut(Number(el.dataset.days));
     if (el.dataset.action === 'close') this._closeOv();
   }
