@@ -63,7 +63,7 @@ function makeHass(dark) {
     'calendar.stundenplan': lessons,
     'calendar.schultermine': [ev('Letzter Schultag, Zeugnis', d(1, 8), d(1, 11, 30)), allDay('Weihnachtsferien', 2, 17), ev('Elternsprechtag', d(27, 15), d(27, 18)), allDay('Schwimmfest', 25)],
     'calendar.kita': [ev('Ausflug Weihnachtsmarkt', d(0, 9), d(0, 12), 'bis 09:00 da sein'), ev('Weihnachtsfeier mit Eltern', d(4, 15), d(4, 17)), allDay('Schließtag', 12)],
-    'calendar.familie': [ev('Oma zum Essen', d(0, 18, 30), d(0, 20)), allDay('Weihnachtsbaum holen', 2), ev('Kino', d(-2, 19), d(-2, 21))],
+    'calendar.familie': [ev('Oma zum Essen', d(0, 18, 30), d(0, 20)), allDay('Weihnachtsbaum holen', 2), allDay('Geburtstag Mia', 12), allDay('Urlaub am Meer', 101, 7), ev('Kino', d(-2, 19), d(-2, 21))],
     'calendar.alex': [ev('Zahnarzt', d(0, 16, 30), d(0, 17, 15)), ev('Laufen', d(1, 7), d(1, 8))],
     'calendar.sam': [ev('Elternabend Musikschule', d(1, 19), d(1, 20, 30)), ev('Friseur', d(-1, 15), d(-1, 16))],
     'calendar.abfall': [allDay('Gelbe Tonne', 1), allDay('Restmüll', 5)],

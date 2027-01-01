@@ -78,7 +78,7 @@ async function mount(config = CONFIG) {
 test('baut alle Bereiche in der Reihenfolge des Entwurfs', async () => {
   const { root, el } = await mount();
   const ids = [...root.querySelectorAll('section.card')].map((s) => s.id);
-  assert.deepEqual(ids, ['top', 'route', 'weather', 'family', 'school', 'batteries', 'shopping', 'week']);
+  assert.deepEqual(ids, ['top', 'route', 'weather', 'family', 'school', 'countdown', 'batteries', 'shopping', 'week']);
   el.remove();
 });
 
@@ -530,4 +530,77 @@ test('Müll: scheitert das Speichern, bleibt die Erinnerung mit Hinweis stehen',
   await new Promise((r) => setTimeout(r, 5));
   assert.match(text('top'), /Gelbe Tonne rausstellen/);
   assert.match(text('top'), /noch einmal tippen/);
+});
+
+// ---------- Countdown ----------
+
+const NOW_C = new Date(2027, 0, 7, 7, 12);
+const allDayEv = (title, a, b) => ({ title, allDay: true, start: a, end: b });
+
+test('Countdown: Datum einmalig oder jedes Jahr', () => {
+  const { countDate } = mod;
+  assert.equal(+countDate('2027-07-25', NOW_C), +new Date(2027, 6, 25));
+  assert.equal(+countDate('25.07.2027', NOW_C), +new Date(2027, 6, 25));
+  assert.equal(+countDate('19.01.', NOW_C), +new Date(2027, 0, 19));
+  assert.equal(+countDate('01-07', NOW_C), +new Date(2027, 0, 7)); // heute zählt noch
+  assert.equal(+countDate('06.01.', NOW_C), +new Date(2028, 0, 6));
+  assert.equal(+countDate('29.02.', NOW_C), +new Date(2028, 1, 29));
+  assert.equal(countDate('31.02.', NOW_C), null);
+  assert.equal(countDate('bald', NOW_C), null);
+});
+
+test('Countdown: nur echte Anlässe, sortiert, ohne Doppelte, höchstens drei', () => {
+  const d = (m, x, y = 2027) => new Date(y, m - 1, x);
+  const list = mod.countdownList([
+    allDayEv('Sommerferien', d(7, 19), d(9, 1)),
+    allDayEv('Osterferien', d(3, 22), d(4, 4)), allDayEv('Osterferien NRW', d(3, 22), d(4, 4)),
+    allDayEv('B, R: Geburtstag Mia', d(1, 19), d(1, 20)), allDayEv('B, R: Geburtstag Mia', d(1, 19, 2028), d(1, 20, 2028)),
+    allDayEv('Ferienbetreuung anmelden', d(1, 8), d(1, 9)), allDayEv('Geschenk für Geburtstag', d(1, 9), d(1, 10)),
+    allDayEv('Letzter Schultag vor den Ferien', d(3, 19), d(3, 20)), allDayEv('Weihnachtsferien', d(12, 23, 2026), d(1, 7)),
+    allDayEv('Zahnarzt', d(1, 8), d(1, 9)),
+  ], [{ name: 'Nordsee', date: '2027-05-01' }], NOW_C);
+  assert.deepEqual(list.map((e) => [e.title, e.days]), [['Geburtstag Mia', 12], ['Osterferien', 74], ['Nordsee', 114]]);
+});
+
+test('Countdown: eigene Wörter, Kürzel bleibt bei bloßem „Geburtstag“, laufende Ferien zählen 0', () => {
+  const d = (m, x, y = 2027) => new Date(y, m - 1, x);
+  const list = mod.countdownList([
+    allDayEv('E: Geburtstag', d(1, 10), d(1, 11)), allDayEv('Karneval', d(2, 4), d(2, 10)), allDayEv('Weihnachtsferien', d(12, 23, 2026), d(1, 9)),
+  ], [], NOW_C, ['Karneval']);
+  assert.deepEqual(list.map((e) => [e.title, e.days]), [['Weihnachtsferien', 0], ['E: Geburtstag', 3], ['Karneval', 28]]);
+});
+
+test('Countdown: ohne Anlass ausgeblendet, mit Anlass Kacheln; enger Platz kürzt die Schultermine', async () => {
+  const none = await mount();
+  assert.equal(none.root.getElementById('countdown').style.display, 'none');
+  none.el.remove();
+  const d = day(5); const dd = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.`;
+  const { el, root, text } = await mount({ ...CONFIG, countdown: { items: [{ name: 'Fest <b>', date: dd }, { name: 'Geburtstag Mia', date: iso(day(0)) }] } });
+  assert.equal(root.getElementById('countdown').style.display, '');
+  assert.match(text('countdown'), /Heute: Geburtstag Mia ?Alles Gute zum Geburtstag!/);
+  assert.match(text('countdown'), /5 ?Fest <b> ?noch 5-mal schlafen/);
+  assert.equal(root.querySelectorAll('#countdown .dots i').length, 5);
+  // Handy B unter 20 %: untere Zeile sichtbar, also höchstens sechs Zeilen im Schulblock
+  el._cal.dates = Array.from({ length: 12 }, (_, i) => ({ title: `Termin ${i}`, note: '', start: day(3 + i), end: day(4 + i), allDay: true }));
+  el._renderAll();
+  assert.equal(root.querySelectorAll('#school .date').length, 6);
+  el._config.batteries = []; el._renderAll();
+  assert.equal(root.querySelectorAll('#school .date').length, 8);
+  el.remove();
+});
+
+test('Countdown: liest Familie und Schultermine ein Jahr voraus, false schaltet ab', async () => {
+  const a = await mount();
+  const far = (p) => (new Date(decodeURIComponent(p.split('end=')[1])) - Date.now()) / 86400000 > 360;
+  assert.deepEqual(a.calls.filter((p) => p.startsWith('calendars/') && far(p)).map((p) => p.split('?')[0]).sort(), ['calendars/calendar.family', 'calendars/calendar.school_dates']);
+  a.el.remove();
+  const b = await mount({ ...CONFIG, countdown: false });
+  assert.equal(b.calls.filter((p) => p.startsWith('calendars/') && far(p)).length, 0);
+  b.el.remove();
+});
+
+test('Countdown: falsche Angaben werden gemeldet', () => {
+  const el = document.createElement('ha-start2-card');
+  assert.throws(() => el.setConfig({ countdown: { items: [{ name: 'X', date: 'bald' }] } }), /countdown\.items/);
+  assert.throws(() => el.setConfig({ countdown: { words: 'x' } }), /countdown\.words/);
 });
