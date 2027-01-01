@@ -6,7 +6,7 @@
  * Entworfen auf 1280 × 1024 und als Ganzes auf die verfügbare Fläche skaliert. Aussehen, Kopfkarte
  * und Farben wie in den anderen Wall-Panel-Karten (siehe docs/design-system.md der Wetterkarte).
  */
-const VERSION = '0.4.27';
+const VERSION = '0.5.0';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 
@@ -30,6 +30,7 @@ const DEFAULTS = {
   school: null, // { name, lessons: calendar.x, dates: calendar.y, days: 28, max: 4 }
   kita: null, // { name, calendar, days: 21, hide: [Wörter], routine: true } – routine: true blendet den Tagesablauf (wiederkehrende Termine) aus
   family: [], // [{ entity, name }] – Familienkalender, heute und morgen
+  countdown: 'auto', // „Darauf freuen wir uns“: 'auto' = Ferien, Urlaub, Geburtstage aus den Familienkalendern und Schulterminen; false = aus; { calendars, words, items: [{ name, date }], max }
   batteries: [], // [{ entity, name }] – erscheinen nur, wenn ein Gerät unter 20 % ist; Geräte ohne Wert (nicht erreichbar) bleiben aus
   batteries_always: false, // true = Akkus immer zeigen
   shopping: 'auto', // To-do-Liste fürs Einkaufen (z. B. aus der Bring!-Integration): todo.x, 'auto' = selbst suchen, '' = aus
@@ -119,6 +120,62 @@ function schoolDay(events, day) {
   const lessons = eventsForDay(events, day).filter((e) => !e.allDay).sort((a, b) => a.start - b.start);
   if (!lessons.length) return null;
   return { lessons, begin: lessons[0].start, end: new Date(Math.max(...lessons.map((l) => +l.end))) };
+}
+
+/** Wörter, die der Countdown in Kalendern sucht. Sie müssen am Wortende stehen: „Osterferien“ ja, „Ferienbetreuung“ nein. */
+const COUNT_WORDS = ['ferien', 'urlaub', 'geburtstag'];
+/** Termine, die nur mit dem Anlass zu tun haben (Geschenk kaufen, Urlaub buchen, letzter Tag vor den Ferien). */
+const COUNT_SKIP = /anmeld|geschenk|einladung|buchen|planen|beantrag|einreichen|packen|letzter|erster|vor den|nach den/i;
+const reEsc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const countKind = (title) => (/geburtstag/i.test(title) ? 'birthday' : /ferien(?![a-zäöüß])/i.test(title) ? 'holiday' : /urlaub|reise/i.test(title) ? 'travel' : 'other');
+
+/** Datum eines festen Eintrags: „2027-07-25“ / „25.07.2027“ (einmalig) oder „07-25“ / „25.07.“ (jedes Jahr, das nächste ab heute). */
+function countDate(value, now) {
+  if (value instanceof Date) return Number.isNaN(+value) ? null : new Date(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate());
+  const t = String(value ?? '').trim();
+  let m = t.match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/);
+  let y; let mo; let d;
+  if (m) [y, mo, d] = [m[1], m[2], m[3]];
+  else { m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})?$/); if (!m) return null; [d, mo, y] = [m[1], m[2], m[3]]; }
+  const make = (year) => { const x = new Date(year, Number(mo) - 1, Number(d)); return x.getMonth() === Number(mo) - 1 && x.getDate() === Number(d) ? x : null; };
+  if (y) return make(Number(y));
+  for (let i = 0; i <= 8; i++) { const x = make(now.getFullYear() + i); if (x && x >= startOfDay(now)) return x; } // bis 8 Jahre: 29. Februar
+  return null;
+}
+
+/**
+ * Die nächsten Anlässe zum Freuen, nach Datum sortiert: passende Kalendertermine und feste Einträge.
+ * Ergebnis [{ title, kind, start, last, days }] – days = Nächte bis dahin, 0 = heute oder gerade dabei.
+ */
+function countdownList(events, items, now, words = [], max = 3) {
+  const today = startOfDay(now);
+  const re = new RegExp(`(?:${[...COUNT_WORDS, ...words].filter(Boolean).map(reEsc).join('|')})(?![a-zäöüß])`, 'i');
+  const list = [];
+  for (const e of events) {
+    if (!re.test(e.title) || COUNT_SKIP.test(e.title)) continue;
+    // Kürzel der Person vorn („C: “, „B, R: “) weglassen, außer es bliebe nur „Geburtstag“ übrig
+    const short = e.title.replace(/^\s*[A-ZÄÖÜ](?:\s*,\s*[A-ZÄÖÜ])*:\s*/, '').trim();
+    const title = /\s/.test(short) || countKind(short) === 'holiday' ? short : e.title.trim();
+    list.push({ title, start: startOfDay(e.start), last: e.allDay ? addDays(e.end, e.end > e.start ? -1 : 0) : startOfDay(new Date(Math.max(+e.start, +e.end - 1))) });
+  }
+  for (const it of items) {
+    const start = countDate(it && it.date, now);
+    if (!start || !it.name) continue;
+    const until = it.until ? countDate(it.until, start) : null;
+    list.push({ title: String(it.name), start, last: until && until > start ? until : start });
+  }
+  const seen = new Set();
+  return list
+    .filter((e) => e.last >= today)
+    .sort((a, b) => a.start - b.start || b.last - a.last)
+    .map((e) => ({ ...e, kind: countKind(e.title), days: Math.max(0, dayDiff(e.start, today)) }))
+    .filter((e) => {
+      // Gleicher Titel (jährlicher Geburtstag, zwei Kalender) oder dieselben Ferien unter zwei Namen: nur einmal
+      const keys = [e.title.toLowerCase(), ...(e.kind === 'holiday' ? [`holiday ${+e.start}`] : [])];
+      const dup = keys.some((k) => seen.has(k)); keys.forEach((k) => seen.add(k));
+      return !dup;
+    })
+    .slice(0, max);
 }
 
 /** Abstand in Tagen als Wort: heute, morgen, in 3 Tagen, in 2 Wochen. */
@@ -438,6 +495,27 @@ svg.ch .p{fill:var(--rain-text);font-weight:700}
 .cal b{font-size:14px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .date .ti{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .date .su{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Countdown */
+#countdown{flex:none;padding:10px 14px 12px;gap:6px}
+#countdown .hd{min-height:18px}
+.cds{display:grid;gap:10px}
+.cd{background:var(--inner);border-radius:10px;padding:8px 12px;display:flex;align-items:center;gap:12px;min-width:0;height:72px}
+.cd .tx{min-width:0;flex:1}
+.cd .ci{color:var(--muted);display:flex;flex:none}
+.cd .big{font-size:38px;font-weight:800;letter-spacing:-1.5px;line-height:1;font-variant-numeric:tabular-nums;flex:none}
+.cd .n{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd .u{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.cd:not(.sleep){gap:10px}
+.cd:not(.sleep) .n{line-height:1.15;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;hyphens:auto} /* lange Namen: zwei Zeilen */
+.cd:not(.sleep):not(.now) .ci svg{width:26px;height:26px}
+.cd.soon{background:var(--accent-soft)}
+.cd.soon .ci{color:var(--accent-text)}
+.cd.soon .u{color:var(--accent-text);font-weight:600}
+.cd .dots{display:flex;gap:4px;margin-top:6px}
+.cd .dots i{width:10px;height:10px;border-radius:50%;background:var(--accent);flex:none}
+.cd.now{background:var(--accent);color:var(--on-accent)}
+.cd.now .ci,.cd.now .u{color:var(--on-accent)}
+.cd.now .n{font-size:17px;font-weight:800;letter-spacing:-.3px}
 #kita{flex:1;gap:4px}
 #kita .tm{width:62px;font-size:13px}
 .brow{height:100px;flex:none;display:flex;gap:12px}
@@ -481,6 +559,13 @@ const ICON_WARN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" s
 const ICON_WARN_S = ICON_WARN.replace('width="34" height="34"', 'width="16" height="16" style="margin-right:6px;flex:none"');
 const ICON_SUN = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 
+const COUNT_ICONS = {
+  birthday: '<path d="M4 20h16v-7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2z"/><path d="M4 15.5c1.3 1.2 2.7 1.2 4 0s2.7-1.2 4 0 2.7 1.2 4 0 2.7-1.2 4 0"/><path d="M8 11V8M12 11V8M16 11V8M8 5v.01M12 5v.01M16 5v.01"/>',
+  holiday: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  travel: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3M8 8v12M16 8v12"/>',
+  other: '<path d="M12 3l2.7 5.600 6.100.8-4.500 4.200 1.100 6.100L12 16.800l-5.400 2.900 1.100-6.100L3.200 9.400l6.100-.8z"/>',
+};
+
 /** Kartentypen, nach denen link: 'auto' sucht. */
 const LINK_TYPES = { map: /(^|:)(ha-)?traffic-card$/, weather: /(^|:)ha-weather-card$/, week: /(^|:)ha-cal-card$/ };
 
@@ -509,9 +594,14 @@ class HaStart2Card extends HTMLElement {
     }
     if (c.school && typeof c.school !== 'object') throw new Error('"school" muss ein Block mit lessons und dates sein');
     if (c.kita && typeof c.kita !== 'object') throw new Error('"kita" muss ein Block mit calendar sein');
+    if (c.countdown && c.countdown !== 'auto' && c.countdown !== true) {
+      if (typeof c.countdown !== 'object' || Array.isArray(c.countdown)) throw new Error('"countdown" muss auto, false oder ein Block mit calendars, words, items sein');
+      for (const k of ['calendars', 'words', 'items']) if (c.countdown[k] != null && !Array.isArray(c.countdown[k])) throw new Error(`"countdown.${k}" muss eine Liste sein`);
+      for (const it of c.countdown.items || []) if (!it || !it.name || !countDate(it.date, new Date())) throw new Error('Jeder Eintrag unter "countdown.items" braucht name und date (2027-07-25 oder jedes Jahr 25.07.)');
+    }
     c.family = c.family.map((f) => (typeof f === 'string' ? { entity: f } : f));
     this._config = c;
-    this._built = false; this._sig = {};
+    this._built = false; this._sig = {}; this._countAt = 0; this._tight = false;
     try { this._variant = Number(localStorage.getItem('ha-start2-card.variant')) || 0; } catch (err) { this._variant = 0; }
     if (!c.route || this._variant >= c.route.variants.length) this._variant = 0;
     if (this._hass) this._update();
@@ -609,6 +699,17 @@ class HaStart2Card extends HTMLElement {
           this._cal.family = all.flatMap((x) => (Array.isArray(x.r) ? x.r : []));
         }));
     }
+    // Countdown: ein Jahr voraus, deshalb nur einmal je Stunde (und am neuen Tag), nach einem Fehler gleich wieder
+    const cals = this._countCalendars();
+    if (cals.length && (Date.now() - (this._countAt || 0) > 3600000 || this._countDay !== +today)) {
+      jobs.push(Promise.all(cals.map((id) => this._fetchCal(id, today, addDays(today, 366)).then((r) => ({ id, r })))).then((all) => {
+        const bad = all.filter((x) => !Array.isArray(x.r));
+        // Kurz nicht lesbar: die alten Termine behalten
+        if (!bad.some((x) => x.r === 'error') || !this._cal.count) this._cal.count = all.flatMap((x) => (Array.isArray(x.r) ? x.r : []));
+        this._cal.countFailed = bad.map((x) => x.id);
+        this._countAt = bad.length ? 0 : Date.now(); this._countDay = +today;
+      }));
+    }
     const shop = this._shoppingEntity();
     if (shop && hass.callWS) {
       jobs.push(hass.callWS({ type: 'todo/item/list', entity_id: shop })
@@ -645,6 +746,7 @@ class HaStart2Card extends HTMLElement {
     <div class="lcol"><section class="card" id="weather"${c.weather_link ? ' data-action="weather" style="cursor:pointer"' : ''}></section><section class="card grow list" id="family"></section></div>
     <div class="rcol">
       <section class="card" id="school"></section>
+      <section class="card" id="countdown" style="display:none"></section>
       <div class="brow"><section class="card" id="batteries"></section><section class="card" id="shopping"></section></div>
     </div>
   </div>
@@ -666,10 +768,10 @@ class HaStart2Card extends HTMLElement {
   _renderAll() {
     if (!this._built) return;
     this._renderTop(); this._renderRoute(); this._renderWeather(); this._renderFamily();
-    this._renderSchool(); this._renderBatteries(); this._renderShopping(); this._renderWeek();
+    this._renderSchool(); this._renderCountdown(); this._renderBatteries(); this._renderShopping(); this._renderWeek();
   }
 
-  _tick() { if (this._built) { this._renderTop(); this._renderRoute(); this._renderSchool(); } }
+  _tick() { if (this._built) { this._renderTop(); this._renderRoute(); this._renderSchool(); this._renderCountdown(); } }
 
   /** innerHTML nur setzen, wenn sich der Inhalt geändert hat. */
   _set(id, html) {
@@ -1143,7 +1245,7 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
       }).join('')}</div>`;
     }
     // Als Nächstes (rechts): morgen und die Schultermine in einer Liste
-    const days = Number(s.days) || 28; const max = Number(s.max) || 8;
+    const days = Number(s.days) || 28; const max = Math.min(Number(s.max) || 8, this._tight ? 6 : Infinity); // wenig Platz: siehe _fitBottom
     const rows = [];
     const dp = this._calProblem('dates', 'Schultermine-Kalender');
     const tomorrowDay = addDays(now, 1);
@@ -1190,6 +1292,48 @@ ${p.prob == null || !probAny ? '' : `<text class="${p.prob >= 30 ? 'p' : ''}" x=
     if (!dates.length && rows.length <= 1 && (Array.isArray(this._cal.dates) || Array.isArray(this._cal.kita))) rows.push('<div class="mu" style="padding:8px 0">Keine Termine in den nächsten Wochen</div>');
     this._set('school', `<div class="hd"><h2>${title}</h2><div class="row" style="gap:6px">${pills.join('')}</div></div>
 ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Schule'}</h2><div class="dates two">${rows.join('')}</div>`);
+  }
+
+  // ---------- Countdown ----------
+
+  /** Kalender für den Countdown: eigene Liste oder die Familienkalender und Schultermine. */
+  _countCalendars() {
+    const c = this._config; const cd = c.countdown;
+    if (!cd) return [];
+    if (cd.calendars) return cd.calendars.map((x) => (typeof x === 'string' ? x : x.entity)).filter(Boolean);
+    return [...new Set([...c.family.map((f) => f.entity), c.school && c.school.dates].filter(Boolean))];
+  }
+
+  /** „Darauf freuen wir uns“: bis zu drei Kacheln, der nächste Anlass links. Ohne Anlass bleibt der Bereich weg. */
+  _renderCountdown() {
+    const el = this.shadowRoot.getElementById('countdown');
+    if (!el) return;
+    const c = this._config; const now = new Date();
+    const cd = c.countdown && typeof c.countdown === 'object' ? c.countdown : {};
+    const list = c.countdown ? countdownList(this._cal.count || [], cd.items || [], now, cd.words || [], Math.min(3, Number(cd.max) || 3)) : [];
+    // Fehlende Kalender nur melden, wenn sie eigens für den Countdown eingetragen sind (die anderen melden Familie und Schule)
+    const failed = cd.calendars ? this._cal.countFailed || [] : [];
+    el.style.display = list.length || failed.length ? '' : 'none';
+    if (list.length || failed.length) {
+      const day = (d) => `${WD[d.getDay()]} ${ddmm(d)}`;
+      // „noch 12-mal schlafen“ samt Punkten bekommt der nächste kommende Anlass, seine Kachel ist dafür breiter.
+      const sleep = list.find((e) => e.days > 0 && e.days <= 14);
+      const cols = list.map((e) => `minmax(0,${e === sleep ? 1.4 : e.days === 0 ? 1.2 : 1}fr)`).join(' ');
+      const tiles = list.map((e) => {
+        const multi = e.last > e.start; const icon = SVG(COUNT_ICONS[e.kind]).replace('width="24" height="24"', 'width="32" height="32"');
+        if (e.days === 0) {
+          const first = +e.start === +startOfDay(now);
+          const sub = multi ? `bis ${day(e.last)}` : e.kind === 'birthday' ? 'Alles Gute zum Geburtstag!' : 'Heute ist es so weit';
+          return `<div class="cd now"><span class="ci">${icon}</span><div class="tx"><div class="n">${first ? 'Heute' : 'Jetzt'}: ${esc(e.title)}</div><div class="u">${sub}</div></div></div>`;
+        }
+        const soon = e.days <= 14;
+        const sub = e === sleep ? `noch ${e.days}-mal schlafen` : `${multi ? 'ab' : 'am'} ${day(e.start)}`;
+        return `<div class="cd${soon ? ' soon' : ''}${e === sleep ? ' sleep' : ''}"><span class="ci">${icon}</span><span class="big">${e.days}</span><div class="tx"><div class="n">${esc(e.title)}</div><div class="u">${sub}</div>${e === sleep ? `<div class="dots">${'<i></i>'.repeat(e.days)}</div>` : ''}</div></div>`;
+      }).join('');
+      const right = failed.length ? `<span class="hint" style="font-size:12px">${esc(failed.join(', '))} fehlt</span>` : '<span class="mu">Tage bis dahin</span>';
+      this._set('countdown', `<div class="hd"><h2>Darauf freuen wir uns</h2>${right}</div>${list.length ? `<div class="cds" lang="de" style="grid-template-columns:${cols}">${tiles}</div>` : ''}`);
+    }
+    this._fitBottom();
   }
 
   /** Nur KiTa eingetragen: Termine als Liste über die ganze Breite. */
@@ -1307,6 +1451,10 @@ ${left}<h2 style="margin-top:6px">Als Nächstes · ${k ? 'Schule und KiTa' : 'Sc
     if (!row) return;
     const any = [...row.children].some((x) => x.style.display !== 'none');
     row.style.display = any ? '' : 'none';
+    // Stehen Countdown und untere Zeile beide da, passen nur drei Zeilen Termine in den Schulblock.
+    const count = this.shadowRoot.getElementById('countdown');
+    const tight = any && !!count && count.style.display !== 'none';
+    if (tight !== this._tight) { this._tight = tight; this._renderSchool(); }
   }
 
   // ---------- Woche ----------
@@ -1410,4 +1558,4 @@ if (!window.customCards.some((c) => c.type === 'ha-start2-card')) {
 }
 console.info(`%c ha-start2-card %c ${VERSION} `, 'background:#F2B544;color:#0F1418;font-weight:700', 'background:#16202A;color:#fff');
 
-export { HaStart2Card, parseEvent, eventsForDay, schoolDay, dropRoutine, untilWord, computeRoute, legState, batteryState, wasteDays, weatherHeadline, needUmbrella, isoWeek, VERSION };
+export { HaStart2Card, parseEvent, eventsForDay, schoolDay, dropRoutine, countDate, countdownList, untilWord, computeRoute, legState, batteryState, wasteDays, weatherHeadline, needUmbrella, isoWeek, VERSION };
